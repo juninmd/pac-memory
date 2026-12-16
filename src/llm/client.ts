@@ -122,7 +122,7 @@ export function buildEmbeddingModel(): EmbeddingModel {
     }
     case 'google': {
       const client = createGoogleGenerativeAI({ apiKey: cfg.llmApiKey })
-      return client.textEmbeddingModel('text-embedding-004')
+      return client.embeddingModel('text-embedding-004')
     }
     case 'openrouter':
     case 'anthropic':

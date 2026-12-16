@@ -12,9 +12,9 @@ export async function collectSystemInfo(): Promise<KnowledgeInput[]> {
     si.cpu(),
     si.mem(),
     si.osInfo(),
-    si.currentLoad(),
+    si.cpuCurrentLoad(),
     si.diskLayout(),
-    si.graphics(),
+    si.gpu(),
     si.battery(),
     si.cpuTemperature(),
     si.processes(),
@@ -24,7 +24,7 @@ export async function collectSystemInfo(): Promise<KnowledgeInput[]> {
     const c = cpu.value
     items.push({
       title: `CPU: ${c.manufacturer} ${c.brand}`,
-      content: `CPU: ${c.manufacturer} ${c.brand}, ${c.cores} cores (${c.physicalCores} physical), Speed: ${c.speed}GHz, Max: ${c.speedMax}GHz, Cache: L1=${c.cache.l1d}KB L2=${c.cache.l2}KB L3=${c.cache.l3}KB`,
+      content: `CPU: ${c.manufacturer} ${c.brand}, ${c.cores} cores (${c.physicalCores} physical), Speed: ${c.speed}GHz, Max: ${c.speedMax}GHz, Cache: L1=${c.cache?.l1d ?? '?'}KB L2=${c.cache?.l2 ?? '?'}KB L3=${c.cache?.l3 ?? '?'}KB`,
       category: 'hardware',
       source: 'system-agent',
       metadata: { ...c },
@@ -86,7 +86,7 @@ export async function collectSystemInfo(): Promise<KnowledgeInput[]> {
   }
 
   if (graphics.status === 'fulfilled') {
-    graphics.value.controllers.forEach((g, i) => {
+    graphics.value.forEach((g, i) => {
       items.push({
         title: `GPU ${i + 1}: ${g.vendor} ${g.model}`,
         content: `GPU: ${g.vendor} ${g.model}, VRAM: ${g.vram}MB, Driver: ${g.driverVersion}, Bus: ${g.bus}`,
@@ -98,19 +98,22 @@ export async function collectSystemInfo(): Promise<KnowledgeInput[]> {
     })
   }
 
-  if (battery.status === 'fulfilled' && battery.value.hasBattery) {
-    const b = battery.value
-    items.push({
-      title: 'Battery Status',
-      content: `Battery: ${b.percent}% charged, ${b.isCharging ? 'Charging' : 'Discharging'}, Voltage: ${b.voltage}V`,
-      category: 'hardware',
-      source: 'system-agent',
-      metadata: { ...b },
-      importance_score: 0.5,
+  if (battery.status === 'fulfilled') {
+    // systeminformation v6: battery() returns one entry per battery (empty array without one)
+    battery.value.forEach((b, i) => {
+      items.push({
+        title: battery.value.length > 1 ? `Battery ${i + 1} Status` : 'Battery Status',
+        content: `Battery: ${b.percent ?? '?'}% charged, ${b.isCharging ? 'Charging' : 'Discharging'}, Voltage: ${b.voltage}V`,
+        category: 'hardware',
+        source: 'system-agent',
+        metadata: { ...b },
+        importance_score: 0.5,
+      })
     })
   }
 
-  if (temp.status === 'fulfilled' && temp.value.main !== -1) {
+  // systeminformation v6 reports an unknown temperature as null (v5 used -1)
+  if (temp.status === 'fulfilled' && temp.value.main != null && temp.value.main !== -1) {
     items.push({
       title: 'CPU Temperature',
       content: `CPU Temperature: ${temp.value.main}°C (max: ${temp.value.max}°C)`,
