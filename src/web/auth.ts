@@ -1,5 +1,14 @@
 import type { FastifyReply, FastifyRequest } from 'fastify'
+import { createHash, timingSafeEqual } from 'crypto'
 import { cfg } from '../shared/config.js'
+
+function tokensMatch(candidate: string): boolean {
+  if (!candidate) return false
+  // Hash both sides so timingSafeEqual never leaks the token length.
+  const left = createHash('sha256').update(candidate).digest()
+  const right = createHash('sha256').update(cfg.controlApiToken).digest()
+  return timingSafeEqual(left, right)
+}
 
 export async function requireControlToken(req: FastifyRequest, reply: FastifyReply) {
   const header = req.headers.authorization
@@ -8,7 +17,7 @@ export async function requireControlToken(req: FastifyRequest, reply: FastifyRep
     ? req.headers['x-pac-memory-token']
     : ''
 
-  if (bearer === cfg.controlApiToken || explicit === cfg.controlApiToken) {
+  if (tokensMatch(bearer) || tokensMatch(explicit)) {
     return
   }
 

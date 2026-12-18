@@ -4,6 +4,7 @@ import { getMetricsHistory, listKnowledge } from '../../knowledge/repository.js'
 import { semanticSearch, embedRecentKnowledge } from '../../knowledge/embedder.js'
 import { generateDailyDigest, getLatestDigest } from '../../daily/digest-generator.js'
 import { boundedInt } from '../query-params.js'
+import { requireControlToken } from '../auth.js'
 
 export async function intelligenceRoutes(app: FastifyInstance) {
   app.get('/intelligence/digest', async (_req, reply) => {
@@ -17,7 +18,7 @@ export async function intelligenceRoutes(app: FastifyInstance) {
     return reply.send(digest)
   })
 
-  app.post('/intelligence/daily-digest/generate', async (_req, reply) => {
+  app.post('/intelligence/daily-digest/generate', { preHandler: requireControlToken }, async (_req, reply) => {
     const result = await generateDailyDigest()
     return reply.send(result)
   })
@@ -48,7 +49,7 @@ export async function intelligenceRoutes(app: FastifyInstance) {
   })
 
   // Trigger embedding backfill for recent entries
-  app.post('/intelligence/embed', async (_req, reply) => {
+  app.post('/intelligence/embed', { preHandler: requireControlToken }, async (_req, reply) => {
     const { batchSize } = _req.query as { batchSize?: string }
     const limit = boundedInt(batchSize, 50, 1, 200)
     try {

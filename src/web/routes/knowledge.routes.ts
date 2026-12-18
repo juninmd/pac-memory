@@ -16,6 +16,7 @@ import { generateTextWithRetry } from '../../llm/client.js'
 import { childLogger } from '../../shared/logger.js'
 import { bodyObject, boundedInt } from '../query-params.js'
 import type { Knowledge } from '../../shared/types.js'
+import { requireControlToken } from '../auth.js'
 
 const log = childLogger('knowledge-routes')
 
@@ -69,7 +70,7 @@ export async function knowledgeRoutes(app: FastifyInstance) {
     return reply.send({ item })
   })
 
-  app.patch('/knowledge/:id', async (req, reply) => {
+  app.patch('/knowledge/:id', { preHandler: requireControlToken }, async (req, reply) => {
     const { id } = req.params as { id: string }
     const numericId = Number(id)
     if (!Number.isInteger(numericId) || numericId <= 0) {
@@ -104,7 +105,7 @@ export async function knowledgeRoutes(app: FastifyInstance) {
     }
   })
 
-  app.delete('/knowledge/:id', async (req, reply) => {
+  app.delete('/knowledge/:id', { preHandler: requireControlToken }, async (req, reply) => {
     const { id } = req.params as { id: string }
     const numericId = Number(id)
     if (!Number.isInteger(numericId) || numericId <= 0) {
