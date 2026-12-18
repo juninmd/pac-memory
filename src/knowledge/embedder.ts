@@ -1,6 +1,6 @@
 import { embedText } from '../llm/client.js'
 import { getDb } from './database.js'
-import { getKnowledgeById, listKnowledge } from './repository.js'
+import { getKnowledgeById } from './repository.js'
 import { childLogger } from '../shared/logger.js'
 import type { Knowledge } from '../shared/types.js'
 
@@ -134,25 +134,24 @@ export async function embedRecentKnowledge(batchSize = 50): Promise<number> {
   return rows.length
 }
 
-/** Return all knowledge entries with existing embeddings, for bulk similarity ops. */
-export function getAllEmbeddings(): { id: number; vector: number[] }[] {
-  const db   = getDb()
-  const rows = db.prepare('SELECT knowledge_id, vector FROM knowledge_embeddings').all() as EmbeddingRow[]
-  return rows.map(r => ({ id: r.knowledge_id, vector: JSON.parse(r.vector) as number[] }))
-}
-
 /** Given a free-text query, embed it and find the most similar knowledge entries. */
 export async function semanticSearch(query: string, limit = 10): Promise<(Knowledge & { similarity: number })[]> {
-  const queryVec  = await embedText(query)
-  const allEmbeds = getAllEmbeddings()
+  const queryVec = await embedText(query)
+  const db = getDb()
+  const rows = db.prepare('SELECT knowledge_id, vector FROM knowledge_embeddings').iterate() as IterableIterator<{
+    knowledge_id: number
+    vector: string
+  }>
 
-  const scored = allEmbeds
-    .map(({ id, vector }) => ({ id, score: cosineSimilarity(queryVec, vector) }))
-    .sort((a, b) => b.score - a.score)
-    .slice(0, limit)
+  // Score row by row: loading every vector's JSON text at once held the whole table in memory.
+  const scored: { id: number; score: number }[] = []
+  for (const row of rows) {
+    scored.push({ id: row.knowledge_id, score: cosineSimilarity(queryVec, JSON.parse(row.vector) as number[]) })
+  }
+  const top = scored.sort((a, b) => b.score - a.score).slice(0, limit)
 
   const results: (Knowledge & { similarity: number })[] = []
-  for (const { id, score } of scored) {
+  for (const { id, score } of top) {
     const entry = getKnowledgeById(id)
     if (entry) results.push({ ...entry, similarity: score })
   }
