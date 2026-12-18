@@ -16,7 +16,17 @@ const createSourceSchema = z.object({
   is_active: z.boolean().default(true),
 })
 
-const updateSourceSchema = createSourceSchema.partial()
+const updateSourceSchema = z.object({
+  name: z.string().min(1).max(120).optional(),
+  type: z.enum(['rss', 'scrape', 'system', 'github', 'env']).optional(),
+  url: z.string().url().optional(),
+  config: z.record(z.string(), z.unknown()).optional(),
+  is_active: z.boolean().optional(),
+})
+
+function uniqueNameError(err: unknown): boolean {
+  return err instanceof Error && 'code' in err && (err as { code?: string }).code === 'SQLITE_CONSTRAINT_UNIQUE'
+}
 
 export async function sourcesRoutes(app: FastifyInstance) {
   app.get('/sources', async (_req, reply) => {
@@ -29,8 +39,13 @@ export async function sourcesRoutes(app: FastifyInstance) {
       return reply.status(400).send({ error: parsed.error.message })
     }
 
-    const id = createSource(parsed.data)
-    return reply.status(201).send({ id })
+    try {
+      const id = createSource(parsed.data)
+      return reply.status(201).send({ id })
+    } catch (err) {
+      if (uniqueNameError(err)) return reply.status(409).send({ error: 'Já existe uma fonte com esse nome' })
+      throw err
+    }
   })
 
   app.patch('/sources/:id', { preHandler: requireControlToken }, async (req, reply) => {
@@ -45,7 +60,14 @@ export async function sourcesRoutes(app: FastifyInstance) {
       return reply.status(400).send({ error: parsed.error.message })
     }
 
-    updateSource(numericId, parsed.data)
+    try {
+      if (!updateSource(numericId, parsed.data)) {
+        return reply.status(404).send({ error: `Fonte #${id} não encontrada` })
+      }
+    } catch (err) {
+      if (uniqueNameError(err)) return reply.status(409).send({ error: 'Já existe uma fonte com esse nome' })
+      throw err
+    }
     return reply.send({ updated: true })
   })
 
@@ -56,7 +78,9 @@ export async function sourcesRoutes(app: FastifyInstance) {
       return reply.status(400).send({ error: 'id must be a positive integer' })
     }
 
-    deleteSource(numericId)
+    if (!deleteSource(numericId)) {
+      return reply.status(404).send({ error: `Fonte #${id} não encontrada` })
+    }
     return reply.send({ deleted: true })
   })
 }

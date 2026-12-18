@@ -8,6 +8,17 @@ import type { GapSuggestion } from './gap-analyzer.js'
 
 const log = childLogger('deployer')
 
+/** Turns an LLM-suggested feature name into a safe single path segment. */
+export function collectorFileName(name: string): string {
+  const slug = name
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]+/g, '-')
+    .replace(/^[-_]+|[-_]+$/g, '')
+    .slice(0, 80)
+  return `${slug || 'collector'}.agent.ts`
+}
+
 export async function deployCollector(
   suggestion: GapSuggestion,
   code: string,
@@ -15,7 +26,7 @@ export async function deployCollector(
 ): Promise<{ success: boolean; filePath: string }> {
   mkdirSync(cfg.generatedDir, { recursive: true })
 
-  const fileName = `${suggestion.name}.agent.ts`
+  const fileName = collectorFileName(suggestion.name)
   const filePath = join(cfg.generatedDir, fileName)
   const tmpPath  = `${filePath}.tmp`
 

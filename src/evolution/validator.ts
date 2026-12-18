@@ -6,10 +6,10 @@ const log = childLogger('validator')
 export async function validateTypeScript(filePath: string): Promise<{ valid: boolean; errors: string }> {
   return new Promise((resolve) => {
     const child = spawn(
-      'pnpm',
+      process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm',
       ['exec', 'tsc', '--noEmit', '--skipLibCheck', '--strict', '--target', 'ES2022',
        '--module', 'NodeNext', '--moduleResolution', 'NodeNext', filePath],
-      { shell: true }
+      { shell: false }
     )
     let stderr = ''
     let stdout = ''
