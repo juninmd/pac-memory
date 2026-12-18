@@ -37,10 +37,6 @@ function stopSpinner(msg: string, icon: 'ok' | 'fail' | 'info' = 'ok') {
   process.stdout.write(`\r${iconStr} ${msg}\n`)
 }
 
-function logProgress(current: number, total: number, label: string) {
-  const pct = total > 0 ? Math.round((current / total) * 100) : 0
-  process.stdout.write(`\r  ${label}: ${current}/${total} (${pct}%)`)
-}
 
 yargs(hideBin(process.argv))
   .scriptName('pac-memory')

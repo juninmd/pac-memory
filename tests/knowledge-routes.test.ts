@@ -4,6 +4,9 @@ import { closeDb, getDb } from '../src/knowledge/database.js'
 import { upsertKnowledge } from '../src/knowledge/repository.js'
 import { knowledgeRoutes } from '../src/web/routes/knowledge.routes.js'
 import { boundedInt } from '../src/web/query-params.js'
+import { cfg } from '../src/shared/config.js'
+
+const auth = { 'x-pac-memory-token': cfg.controlApiToken }
 
 const entry = (n: number, category: string) => ({
   title: `Entry ${n}`,
@@ -70,7 +73,7 @@ describe('request bodies that are not JSON objects', () => {
   async function send(method: 'POST' | 'PATCH', url: string, payload?: string) {
     const app = Fastify()
     await app.register(knowledgeRoutes)
-    const res = await app.inject({ method, url, payload, headers: payload === undefined ? {} : { 'content-type': 'application/json' } })
+    const res = await app.inject({ method, url, payload, headers: payload === undefined ? auth : { ...auth, 'content-type': 'application/json' } })
     await app.close()
     return res.statusCode
   }
@@ -97,7 +100,7 @@ describe('PATCH /knowledge/:id field validation', () => {
   async function patch(body: unknown) {
     const app = Fastify()
     await app.register(knowledgeRoutes)
-    const res = await app.inject({ method: 'PATCH', url: '/knowledge/1', payload: JSON.stringify(body), headers: { 'content-type': 'application/json' } })
+    const res = await app.inject({ method: 'PATCH', url: '/knowledge/1', payload: JSON.stringify(body), headers: { ...auth, 'content-type': 'application/json' } })
     await app.close()
     return { status: res.statusCode, body: res.json() }
   }
@@ -142,5 +145,38 @@ describe('POST /search with punctuation', () => {
     await app.close()
     expect(res.statusCode).toBe(200)
     expect(res.json().total).toBe(1)
+  })
+})
+
+describe('mutating knowledge routes require the control token', () => {
+  beforeEach(() => {
+    getDb(':memory:')
+    upsertKnowledge(entry(1, 'alpha'))
+  })
+  afterEach(() => closeDb())
+
+  async function request(method: 'PATCH' | 'DELETE', headers: Record<string, string>, payload?: string) {
+    const app = Fastify()
+    await app.register(knowledgeRoutes)
+    const res = await app.inject({ method, url: '/knowledge/1', headers, payload })
+    await app.close()
+    return res.statusCode
+  }
+
+  it('rejects unauthenticated PATCH and DELETE without changing the entry', async () => {
+    expect(await request('PATCH', { 'content-type': 'application/json' }, JSON.stringify({ title: 'Hacked' }))).toBe(401)
+    expect(await request('DELETE', {})).toBe(401)
+    const app = Fastify()
+    await app.register(knowledgeRoutes)
+    const res = await app.inject({ method: 'GET', url: '/knowledge/1' })
+    await app.close()
+    expect(res.json().item.title).toBe('Entry 1')
+  })
+
+  it('accepts bearer and x-pac-memory-token credentials', async () => {
+    const authPatch = { 'content-type': 'application/json' }
+    expect(await request('PATCH', { ...authPatch, ...auth }, JSON.stringify({ title: 'Renamed' }))).toBe(200)
+    const bearer = { authorization: `Bearer ${cfg.controlApiToken}` }
+    expect(await request('DELETE', { ...bearer })).toBe(200)
   })
 })
