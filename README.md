@@ -66,6 +66,8 @@ pnpm dev:export       # Exporta o digest
 pnpm dev:mcp          # Servidor MCP
 ```
 
+Outros comandos da CLI: `search <termo>`, `agents`, `papers` e `publish-ia-know` (via `pnpm exec tsx src/cli/index.ts <comando>` em desenvolvimento, ou `node dist/cli/index.js <comando>` após `pnpm build`). Rode com `--help` para a lista completa. Depois de `pnpm build`, use `pnpm start` para iniciar o sistema compilado.
+
 Saída real de `pnpm dev:status` numa base recém-criada:
 
 ```text
@@ -166,6 +168,7 @@ pnpm test:watch       # Testes em modo watch
 pnpm typecheck        # Checagem de tipos (tsc --noEmit)
 pnpm lint             # ESLint em src/
 pnpm build            # Compila com tsc e copia os arquivos públicos do web
+pnpm start            # Roda o build (dist/cli/index.js start)
 ```
 
 ## 🤝 Contribuição
@@ -208,7 +211,7 @@ pac-memory/
 ## 🔒 Segurança
 
 - **SSRF**: o aprendizado valida cada URL com `src/security/url-policy.ts` antes de buscar, revalida cada redirecionamento e bloqueia faixas privadas, loopback, link-local, CGNAT e IPv4 mapeado em IPv6.
-- **Rotas de controle**: protegidas por `CONTROL_API_TOKEN`. Sem essa variável, o token é aleatório, não aparece no log, e as rotas de controle ficam inacessíveis.
+- **Rotas de controle e mutações**: `CONTROL_API_TOKEN` protege `/api/control/*`, criação/edição/remoção de fontes (`/api/sources`) e de conhecimento (`PATCH`/`DELETE /api/knowledge/:id`), além dos gatilhos `POST /api/intelligence/embed` e `/api/intelligence/daily-digest/generate`. O cockpit envia o token salvo no campo de token. Sem essa variável, o token é aleatório, não aparece no log, e essas rotas ficam inacessíveis.
 - **Coletores gerados**: nomes sugeridos pelo LLM são normalizados para um arquivo dentro de `generated/` e a validação TypeScript roda sem shell.
 - **Segredos**: `.env`, `data/` e bancos `*.db` estão no `.gitignore`.
 

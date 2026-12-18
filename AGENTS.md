@@ -6,7 +6,7 @@ PAC-MEMORY: a local, autonomous knowledge base. It collects signals from the mac
 - Node.js (ESM, `"type": "module"`), TypeScript strict. Container image on `node:26-slim`
 - SQLite via `better-sqlite3`, FTS5 full-text search
 - LLM: Ollama (local default) or a LiteLLM proxy (OpenAI-compatible). Other providers are configurable in `.env.example`
-- Web: HTTP server with WebSocket events. CLI: Commander. MCP server in `src/mcp/`
+- Web: HTTP server with WebSocket events. CLI: yargs. MCP server in `src/mcp/`
 - Tests: Vitest. Lint: ESLint
 
 ## Commands

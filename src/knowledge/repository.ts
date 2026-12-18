@@ -333,6 +333,11 @@ export interface MetricsSnapshot {
 
 export function captureMetricsSnapshot(): void {
   const db = getDb()
+  // Digest polling calls this; cap snapshots at one per hour so the table stays bounded.
+  const recent = db.prepare(
+    "SELECT 1 AS present FROM knowledge_metrics_snapshots WHERE captured_at >= datetime('now', '-1 hour') LIMIT 1"
+  ).get()
+  if (recent) return
   const staleThreshold = 14
   const stats = db.transaction(() => {
     const { total } = db.prepare('SELECT COUNT(*) as total FROM knowledge').get() as { total: number }

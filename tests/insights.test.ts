@@ -91,6 +91,20 @@ describe('Knowledge Insights', () => {
     expect(markdown).toContain('## Intelligence Signals')
   })
 
+  it('captures at most one metrics snapshot per hour while the digest is polled', () => {
+    bulkUpsert([baseItem])
+    const db = getDb()
+    const count = () => (db.prepare('SELECT COUNT(*) as count FROM knowledge_metrics_snapshots').get() as { count: number }).count
+
+    buildKnowledgeDigest()
+    buildKnowledgeDigest()
+    expect(count()).toBe(1)
+
+    db.prepare("UPDATE knowledge_metrics_snapshots SET captured_at = datetime('now', '-2 hours')").run()
+    buildKnowledgeDigest()
+    expect(count()).toBe(2)
+  })
+
   it('handles legacy entries without summaries', () => {
     bulkUpsert([{ ...baseItem, title: 'Legacy Entry', summary: undefined }])
 
