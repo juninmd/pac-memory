@@ -625,8 +625,17 @@ html, body {
 }
 
 /* ─── LLM status bar ─────────────────────────────────────────────────────── */
-.stat-llm { cursor: pointer; }
+.stat-llm {
+  cursor: pointer;
+  border: 0;
+  border-right: 1px solid var(--green-dark);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
 .stat-llm:hover .stat-value { text-decoration: underline; }
+.stat-llm:focus-visible { outline: 2px solid var(--green); outline-offset: -2px; }
 
 .llm-status-bar {
   border-bottom: var(--border);

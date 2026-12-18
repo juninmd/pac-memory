@@ -34,7 +34,6 @@ Escopo pequeno: uma base de conhecimento pessoal que roda na sua máquina.
 </table>
 
 TODO(screenshot): Q&A e painel de agentes com base populada, com dados fictícios.
-TODO(screenshot): tema claro do cockpit.
 
 ## 🚀 Instalação
 
@@ -48,9 +47,11 @@ cp .env.example .env         # Cria o arquivo de ambiente (edite os valores nece
 Para o Q&A e a sumarização, suba um LLM local. Ferramentas externas, não verificadas nesta revisão:
 
 ```bash
-ollama pull llama3.1:8b
-OLLAMA_API_BASE=http://127.0.0.1:11434 litellm --model ollama/llama3.1:8b --port 4000
+ollama pull llama3.2:3b
+OLLAMA_API_BASE=http://127.0.0.1:11434 litellm --model ollama/llama3.2:3b --port 4000
 ```
+
+O Ollama e o LiteLLM são opcionais apenas na medida em que o sistema continua coletando, buscando por FTS5 e gerando insights determinísticos sem LLM; sumarização, Q&A e evolução dependem de um provedor acessível.
 
 ## 🧭 Uso
 
@@ -69,6 +70,8 @@ Saída real de `pnpm dev:status` numa base recém-criada:
 
 ```text
 Knowledge entries: 0
+
+Most recent:
 ```
 
 Opções de `pnpm dev` (saída real de `pnpm dev --help`):
@@ -84,15 +87,17 @@ Cockpit: `http://localhost:3000` (porta padrão, configurável por `PORT`).
 
 ## 🛠️ Funcionalidades
 
-- **Base de conhecimento local**: SQLite com busca FTS5.
+- **Base de conhecimento local**: SQLite com busca FTS5 e destaques de relevância.
 - **Coletores**: sistema, rede, ambiente, GitHub e monitoramento web.
 - **Live WebSocket**: feed de eventos ao vivo no cockpit.
 - **Ollama e LiteLLM**: sumarização, categorização, Q&A e auto-evolução.
+- **Busca híbrida e semântica**: FTS5 combinado com embeddings (`nomic-embed-text` por padrão) e itens relacionados.
 - **RSS learning**: ciclo de aprendizado autônomo com proteção SSRF.
 - **Paper aggregator**: coleta de artigos de IA e LLM do arXiv.
 - **IA Know publishing**: geração de Markdown e JSON com git commit e push automáticos.
 - **Relatórios**: digest de inteligência (valor, frescor, cobertura, riscos).
-- **CLI**: comandos para coleta, aprendizado, evolução e exportação.
+- **MCP**: servidor stdio com ferramentas de busca, Q&A, listagem e relacionados.
+- **CLI**: comandos para coleta, busca, aprendizado, evolução, papers e exportação.
 
 ## ⚙️ Como funciona
 
@@ -100,16 +105,21 @@ Cockpit: `http://localhost:3000` (porta padrão, configurável por `PORT`).
 flowchart LR
   CLI["src/cli/index.ts<br/>pnpm dev"] --> AG["src/agents/*.agent.ts<br/>coletores"]
   CLI --> RSS["src/learning/rss-learning.ts<br/>RSS"]
+  CLI --> PAP["src/learning/arxiv-papers.ts<br/>arXiv"]
   RSS --> SEC["src/security/url-policy.ts<br/>assertSafeFetchUrl"]
+  PAP --> SEC
   AG --> KB[("src/knowledge/<br/>SQLite FTS5")]
   RSS --> KB
+  PAP --> KB
   KB --> SUM["src/knowledge/summarizer.ts<br/>categorizer.ts"]
-  SUM --> LLM["src/llm/client.ts<br/>Ollama ou LiteLLM"]
+  SUM --> LLM["src/llm/client.ts<br/>Ollama, LiteLLM ou provedor configurado"]
+  KB --> EMB["src/knowledge/embedder.ts<br/>embeddings"]
+  EMB --> LLM
   KB --> WEB["src/web/server.ts<br/>HTTP e WebSocket"]
   WEB --> UI["Cockpit"]
 ```
 
-- Toda URL buscada pelo aprendizado passa por `assertSafeFetchUrl` antes da requisição.
+- Toda URL buscada por RSS e arXiv passa por `assertSafeFetchUrl` e cada redirecionamento é revalidado por `fetchWithPolicy` antes da requisição.
 - Sumarização e categorização chamam o LLM pela mesma função (`generateTextWithFallback` em `src/llm/client.ts`).
 
 ## 🔧 Configuração
@@ -118,19 +128,30 @@ Copie `.env.example` para `.env`. Sem `.env`, o sistema usa os padrões abaixo.
 
 | Variável | Propósito | Obrigatório ou padrão | Exemplo |
 |---|---|---|---|
-| `LLM_PROVIDER` | Provedor de LLM: `ollama`, `openai`, `anthropic`, `google` ou `litellm` | padrão `ollama` | `ollama` |
+| `LLM_PROVIDER` | Provedor de LLM: `ollama`, `openai`, `anthropic`, `google`, `litellm` ou `openrouter` | padrão `ollama` | `ollama` |
+| `LLM_MODEL` | Sobrescreve o modelo do provedor selecionado | opcional | `llama3.2:3b` |
+| `LLM_BASE_URL` | Sobrescreve a URL base do provedor | opcional | `http://127.0.0.1:11434` |
+| `LLM_API_KEY` | Sobrescreve a chave do provedor | opcional | — |
+| `LLM_TIMEOUT_MS` | Timeout das chamadas ao LLM | padrão `60000` | `60000` |
 | `OLLAMA_BASE_URL` | URL do servidor Ollama | padrão `http://127.0.0.1:11434` | `http://127.0.0.1:11434` |
-| `OLLAMA_MODEL` | Modelo do Ollama | padrão `llama3.1:8b` | `llama3.1:8b` |
+| `OLLAMA_MODEL` | Modelo do Ollama | padrão `llama3.2:3b` | `llama3.2:3b` |
+| `OLLAMA_EMBED_MODEL` | Modelo de embeddings do Ollama | padrão `nomic-embed-text` | `nomic-embed-text` |
 | `LITELLM_BASE_URL` | URL do proxy LiteLLM | padrão `http://127.0.0.1:4000` | `http://127.0.0.1:4000` |
-| `LITELLM_MODEL` | Modelo do LiteLLM | padrão `ollama/llama3.1:8b` | `ollama/llama3.1:8b` |
+| `LITELLM_MODEL` | Modelo do LiteLLM | padrão `ollama/<OLLAMA_MODEL>` | `ollama/llama3.2:3b` |
 | `GITHUB_TOKEN` | Token da API do GitHub (coletor GitHub) | opcional | — |
 | `GITHUB_USERNAME` | Usuário do GitHub (coletor GitHub) | opcional | — |
+| `HOST` | Interface de escuta do servidor web | padrão `127.0.0.1` | `127.0.0.1` |
 | `PORT` | Porta do cockpit | padrão `3000` | `3000` |
 | `DB_PATH` | Caminho do banco SQLite | padrão `data/pac-memory.db` | `data/pac-memory.db` |
 | `CONTROL_API_TOKEN` | Token das rotas de controle do cockpit | opcional; sem ele, um token aleatório por processo é gerado (não é logado) e as rotas de controle ficam inacessíveis | — |
+| `LEARNING_RSS_SOURCES` | URLs de RSS extras, separadas por vírgula | opcional | — |
+| `LEARNING_ALLOWED_DOMAINS` | Domínios extras liberados para fetch, separados por vírgula | opcional | — |
+| `LEARNING_ALLOW_HTTP` | Permite URLs HTTP no aprendizado | padrão `false` | `false` |
 | `IA_KNOW_REPO_URL` | Repositório git de destino do IA Know | opcional | — |
 | `IA_KNOW_AUTO_PUBLISH` | Publica automaticamente após o `learn` | padrão `false` | `false` |
 | `PAPER_AGGREGATOR_ENABLED` | Ativa a coleta de artigos do arXiv | padrão `true` | `true` |
+
+Opcionalmente, `LLM_FALLBACK_CHAIN` aceita provedores separados por vírgula no formato `provedor:modelo` (chaves opcionais em `FALLBACK_0_API_KEY`, `FALLBACK_1_API_KEY`, …).
 
 Não coloque chaves reais em arquivos versionados. O `.env` é ignorado pelo git.
 
@@ -186,14 +207,16 @@ pac-memory/
 
 ## 🔒 Segurança
 
-- **SSRF**: o aprendizado valida cada URL com `src/security/url-policy.ts` antes de buscar.
+- **SSRF**: o aprendizado valida cada URL com `src/security/url-policy.ts` antes de buscar, revalida cada redirecionamento e bloqueia faixas privadas, loopback, link-local, CGNAT e IPv4 mapeado em IPv6.
 - **Rotas de controle**: protegidas por `CONTROL_API_TOKEN`. Sem essa variável, o token é aleatório, não aparece no log, e as rotas de controle ficam inacessíveis.
+- **Coletores gerados**: nomes sugeridos pelo LLM são normalizados para um arquivo dentro de `generated/` e a validação TypeScript roda sem shell.
 - **Segredos**: `.env`, `data/` e bancos `*.db` estão no `.gitignore`.
 
 ## ⚠️ Limitações conhecidas
 
 - A base começa vazia. Rode `pnpm dev:collect` ou use a ação COLLECT do cockpit antes de consultar.
 - Sumarização, categorização e Q&A dependem de um provedor de LLM acessível, configurado em `LLM_PROVIDER`.
+- Busca semântica, itens relacionados por embedding e backfill dependem do endpoint de embeddings (`OLLAMA_EMBED_MODEL` ou `LITELLM_EMBED_MODEL`); sem ele, a busca híbrida cai para FTS5.
 - O cockpit e as rotas de controle foram pensados para uso local. Exponha-os à rede somente com `CONTROL_API_TOKEN` definido.
 
 ## 📄 Licença

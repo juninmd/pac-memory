@@ -789,6 +789,7 @@ document.getElementById('stat-llm-wrap')?.addEventListener('click', () => {
   if (!bar) return
   llmPanelOpen = !llmPanelOpen
   bar.classList.toggle('hidden', !llmPanelOpen)
+  document.getElementById('stat-llm-wrap')?.setAttribute('aria-expanded', String(llmPanelOpen))
   if (llmPanelOpen) refreshLlmHealth()
 })
 

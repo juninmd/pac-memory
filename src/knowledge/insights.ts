@@ -102,8 +102,9 @@ export async function findRelatedKnowledge(id: number, limit = 8): Promise<Knowl
   const categoryFallback = listKnowledge(item.category, limit + 5)
     .filter(k => k.id !== id && !seen.has(k.id))
 
+  const score = createRelatedScorer(item)
   const merged = [...embeddingResults, ...ftsRelated, ...categoryFallback]
-    .sort((a, b) => relatedScore(item, b) - relatedScore(item, a))
+    .sort((a, b) => score(b) - score(a))
 
   return merged.slice(0, limit)
 }
@@ -212,16 +213,18 @@ function generateInsights(digest: Omit<KnowledgeDigest, 'insights'>, all: Knowle
   return insights
 }
 
-function relatedScore(base: Knowledge, candidate: Knowledge): number {
+function createRelatedScorer(base: Knowledge): (candidate: Knowledge) => number {
   const baseTokens = new Set(tokenize(`${base.title} ${safeText(base.summary)} ${base.category}`))
-  const candidateTokens = new Set(tokenize(`${candidate.title} ${safeText(candidate.summary)} ${candidate.category}`))
-  let overlap = 0
-  for (const token of candidateTokens) {
-    if (baseTokens.has(token)) overlap += 1
-  }
+  return (candidate) => {
+    const candidateTokens = new Set(tokenize(`${candidate.title} ${safeText(candidate.summary)} ${candidate.category}`))
+    let overlap = 0
+    for (const token of candidateTokens) {
+      if (baseTokens.has(token)) overlap += 1
+    }
 
-  const categoryBonus = base.category === candidate.category ? 3 : 0
-  return overlap + categoryBonus + candidate.importance_score
+    const categoryBonus = base.category === candidate.category ? 3 : 0
+    return overlap + categoryBonus + candidate.importance_score
+  }
 }
 
 function tokenize(input: string): string[] {
