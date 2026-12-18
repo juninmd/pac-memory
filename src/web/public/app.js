@@ -163,7 +163,7 @@ async function loadKnowledge(reset = false) {
   renderKnowledgeItems(data.items, null)
   knowledgeOffset += data.items.length
   updateLoadMoreButton(data.total)
-  refreshStats(data.total)
+  refreshStats()
 }
 
 function updateLoadMoreButton(total) {
@@ -448,7 +448,7 @@ document.getElementById('search-input').addEventListener('keydown', (ev) => {
 
 document.getElementById('btn-qa').addEventListener('click', doQa)
 document.getElementById('qa-input').addEventListener('keydown', (ev) => {
-  if (ev.key === 'Enter') doQa()
+  if (ev.key === 'Enter' && !ev.ctrlKey && !ev.metaKey) doQa()
 })
 
 async function doQa() {
@@ -805,11 +805,7 @@ function formatBytes(bytes) {
 
 // ─── Stats ──────────────────────────────────────────────────────────────────
 
-async function refreshStats(knowledgeTotal) {
-  if (knowledgeTotal !== undefined) {
-    document.getElementById('stat-total').textContent = knowledgeTotal
-    return
-  }
+async function refreshStats() {
   const data = await fetchJson('/api/knowledge/stats')
   if (data) document.getElementById('stat-total').textContent = data.total
 }

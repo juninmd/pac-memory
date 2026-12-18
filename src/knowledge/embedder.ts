@@ -6,6 +6,9 @@ import type { Knowledge } from '../shared/types.js'
 
 const log = childLogger('embedder')
 
+// IDs currently being embedded, so concurrent backfills do not duplicate LLM calls.
+const inFlightEmbeddings = new Set<number>()
+
 interface EmbeddingRow {
   knowledge_id: number
   vector:       string
@@ -73,27 +76,33 @@ export async function findRelatedByEmbedding(id: number, limit = 5): Promise<Kno
   return results
 }
 
-/** Generate and persist embeddings for a list of knowledge IDs. Runs best-effort (errors are logged but not thrown). */
-export async function generateEmbeddingsForIds(ids: number[]): Promise<void> {
+/** Generate and persist embeddings for a list of knowledge IDs. Runs best-effort (errors are logged but not thrown); returns how many were saved. */
+export async function generateEmbeddingsForIds(ids: number[]): Promise<number> {
   const embedded = getEmbeddedIds()
-  const toEmbed  = ids.filter(id => !embedded.has(id))
-  if (!toEmbed.length) return
+  const toEmbed  = ids.filter(id => !embedded.has(id) && !inFlightEmbeddings.has(id))
+  if (!toEmbed.length) return 0
 
   log.info({ count: toEmbed.length }, 'Generating embeddings')
+  let saved = 0
 
   for (const id of toEmbed) {
+    inFlightEmbeddings.add(id)
     try {
       const entry = getKnowledgeById(id)
       if (!entry) continue
       const text   = `${entry.title}\n${entry.summary || entry.content.slice(0, 500)}`
       const vector = await embedText(text)
       saveEmbedding(id, vector, 'ai-sdk')
+      saved += 1
     } catch (err) {
       log.warn({ err, id }, 'Failed to generate embedding, skipping')
+    } finally {
+      inFlightEmbeddings.delete(id)
     }
   }
 
-  log.info({ count: toEmbed.length }, 'Embeddings generated')
+  log.info({ saved, attempted: toEmbed.length }, 'Embeddings generated')
+  return saved
 }
 
 /** Background task: embed all knowledge entries that lack embeddings. */
@@ -130,8 +139,7 @@ export async function embedRecentKnowledge(batchSize = 50): Promise<number> {
 
   if (!rows.length) return 0
 
-  await generateEmbeddingsForIds(rows.map(r => r.id))
-  return rows.length
+  return generateEmbeddingsForIds(rows.map(r => r.id))
 }
 
 /** Given a free-text query, embed it and find the most similar knowledge entries. */
