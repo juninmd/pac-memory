@@ -86,10 +86,13 @@ function handleWsMessage(msg) {
     appendLog(`agent:${data.name}`, `${data.status}${countStr}${errStr}`, cls)
 
     if (data.status === 'completed' || data.status === 'failed') {
-      const taskKey = `collect`
-      if (activeControlTasks.has(taskKey)) {
-        activeControlTasks.delete(taskKey)
-        setButtonBusy('btn-run-collect', false)
+      // learning-rss reports through its own 'learn' event; don't clear the COLLECT button for it
+      if (data.name !== 'learning-rss') {
+        const taskKey = `collect`
+        if (activeControlTasks.has(taskKey)) {
+          activeControlTasks.delete(taskKey)
+          setButtonBusy('btn-run-collect', false)
+        }
       }
       if (data.status === 'completed' && data.count > 0 && !searchMode) {
         loadKnowledge(true)
@@ -113,6 +116,7 @@ function handleWsMessage(msg) {
     if (data.status === 'completed' || data.status === 'failed') {
       activeControlTasks.delete('learn')
       setButtonBusy('btn-run-learn', false)
+      if (data.status === 'failed') showToast(`Aprendizado falhou: ${data.error || 'erro desconhecido'}`, 'error')
     }
   } else if (event === 'connected') {
     appendLog('system', data.message, 'success')
@@ -323,18 +327,19 @@ document.getElementById('edit-save').addEventListener('click', async () => {
   btn.textContent = 'SALVAR'
 
   if (data?.item) {
+    const updatedId = data.item.id
+    const updatedPreview = (data.item.summary || data.item.content).slice(0, 180)
     showToast('Entrada atualizada com sucesso.', 'success')
     closeEditModal()
     closeModal()
     if (document.getElementById('cat-filter').value) {
       loadKnowledge(true)
     } else {
-      const el = document.querySelector(`.knowledge-item[data-id="${editItem.id}"]`)
+      const el = document.querySelector(`.knowledge-item[data-id="${updatedId}"]`)
       if (el) {
         el.querySelector('.ki-title').textContent = data.item.title
         el.querySelector('.ki-cat').textContent = data.item.category
-        const preview = (data.item.summary || data.item.content).slice(0, 180)
-        el.querySelector('.ki-content').textContent = preview + (preview.length >= 180 ? '…' : '')
+        el.querySelector('.ki-content').textContent = updatedPreview + (updatedPreview.length >= 180 ? '…' : '')
       }
     }
     refreshDigest()
@@ -727,7 +732,6 @@ let editItem = null
 async function refreshLlmHealth() {
   const statEl = document.getElementById('stat-llm')
   const wrap = document.getElementById('stat-llm-wrap')
-  const statusBar = document.getElementById('llm-status-bar-wrap') // unused, using llm-status-wrap
   if (!statEl) return
 
   const [health, config] = await Promise.all([

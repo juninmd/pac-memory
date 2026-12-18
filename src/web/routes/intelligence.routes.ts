@@ -49,9 +49,10 @@ export async function intelligenceRoutes(app: FastifyInstance) {
 
   // Trigger embedding backfill for recent entries
   app.post('/intelligence/embed', async (_req, reply) => {
-    const { batchSize = '50' } = _req.query as Record<string, string>
+    const { batchSize } = _req.query as { batchSize?: string }
+    const limit = boundedInt(batchSize, 50, 1, 200)
     try {
-      const count = await embedRecentKnowledge(Math.min(Number(batchSize), 200))
+      const count = await embedRecentKnowledge(limit)
       return reply.send({ embedded: count })
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err)
@@ -60,8 +61,8 @@ export async function intelligenceRoutes(app: FastifyInstance) {
   })
 
   app.get('/intelligence/metrics-history', async (req, reply) => {
-    const { days = '30' } = req.query as Record<string, string>
-    const d = Math.min(Math.max(1, Number(days)), 365)
+    const { days } = req.query as Record<string, string>
+    const d = boundedInt(days, 30, 1, 365)
     return reply.send({ snapshots: getMetricsHistory(d), days: d })
   })
 

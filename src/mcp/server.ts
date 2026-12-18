@@ -203,7 +203,7 @@ export function createMcpServer(): McpServer {
     }),
   }, ({ category, limit, offset }) => {
     const items = listKnowledge(category, limit, offset)
-    const total = countKnowledge()
+    const total = countKnowledge(category)
     return {
       content: [{
         type: 'text',

@@ -22,6 +22,7 @@ export async function runLearningCycle(): Promise<LearningCycleResult> {
   const agentName = 'learning-rss'
   const runId = startAgentRun(agentName)
   orchestratorEvents.emit('agent', { name: agentName, status: 'running' })
+  orchestratorEvents.emit('learn', { status: 'started' })
 
   try {
     const [{ items: rssItems, blocked }, fastNewsItems, paperItems] = await Promise.all([
@@ -41,6 +42,7 @@ export async function runLearningCycle(): Promise<LearningCycleResult> {
     const stored = bulkUpsert(processed)
     finishAgentRun(runId, stored)
     orchestratorEvents.emit('agent', { name: agentName, status: 'completed', count: stored, blocked: blocked.length })
+    orchestratorEvents.emit('learn', { status: 'completed', count: stored, blocked: blocked.length })
     log.info({ collected: items.length, stored, blocked: blocked.length }, 'Learning cycle complete')
 
     if (cfg.iaKnowAutoPublish) {
@@ -58,6 +60,7 @@ export async function runLearningCycle(): Promise<LearningCycleResult> {
     const message = err instanceof Error ? err.message : String(err)
     finishAgentRun(runId, 0, message)
     orchestratorEvents.emit('agent', { name: agentName, status: 'failed', error: message })
+    orchestratorEvents.emit('learn', { status: 'failed', error: message })
     log.error({ err }, 'Learning cycle failed')
     throw err
   }

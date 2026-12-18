@@ -83,6 +83,7 @@ export async function startWebServer() {
   })
 
   orchestratorEvents.on('agent', (data) => broadcast('agent', data))
+  orchestratorEvents.on('learn', (data) => broadcast('learn', data))
   orchestratorEvents.on('evolution', (data) => broadcast('evolution', data))
 
   await app.register(healthRoutes)  // sem prefixo — probes k8s chamam /health/live e /health/ready

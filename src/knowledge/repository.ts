@@ -65,7 +65,7 @@ export function getKnowledgeById(id: number): Knowledge | undefined {
   const db = getDb()
   const row = db.prepare('SELECT * FROM knowledge WHERE id=?').get(id) as (Omit<Knowledge, 'metadata'> & { metadata: string }) | undefined
   if (!row) return undefined
-  return { ...row, metadata: JSON.parse(row.metadata) }
+  return { ...row, metadata: safeJsonParse(row.metadata) }
 }
 
 export function listKnowledge(category?: string, limit = 50, offset = 0): Knowledge[] {
@@ -154,15 +154,13 @@ export function createSource(source: SourceInput): number {
   return result.lastInsertRowid as number
 }
 
-export function updateSource(id: number, patch: Partial<SourceInput>) {
+export function updateSource(id: number, patch: Partial<SourceInput>): boolean {
   const current = listConfiguredSources().find((source) => source.id === id)
-  if (!current) {
-    throw new Error(`Source not found: ${id}`)
-  }
+  if (!current) return false
 
   const next = { ...current, ...patch }
   const db = getDb()
-  db.prepare(`
+  const result = db.prepare(`
     UPDATE sources
     SET name=?, type=?, url=?, config=?, last_checked=?, is_active=?
     WHERE id=?
@@ -175,11 +173,12 @@ export function updateSource(id: number, patch: Partial<SourceInput>) {
     next.is_active ? 1 : 0,
     id
   )
+  return result.changes > 0
 }
 
-export function deleteSource(id: number) {
+export function deleteSource(id: number): boolean {
   const db = getDb()
-  db.prepare('DELETE FROM sources WHERE id=?').run(id)
+  return db.prepare('DELETE FROM sources WHERE id=?').run(id).changes > 0
 }
 
 export function startAgentRun(agentName: string): number {
