@@ -176,10 +176,19 @@ function updateLoadMoreButton(total) {
 
 function highlightTerms(text, query) {
   if (!query) return escHtml(text)
-  const terms = query.trim().split(/\s+/).filter(t => t.length > 1)
+  // Mirror the backend query syntax: skip exclusions and OR, strip prefix stars and phrase quotes.
+  const terms = []
+  const tokenRe = /(-)?"([^"]*)"|(-)?(\S+)/g
+  let match
+  while ((match = tokenRe.exec(query)) !== null) {
+    if (match[1] || match[3]) continue
+    const raw = (match[2] ?? match[4] ?? '').replace(/\*+$/, '')
+    if (!raw || raw === 'OR' || !/[\p{L}\p{N}]/u.test(raw)) continue
+    if (!terms.includes(raw)) terms.push(raw)
+  }
   if (!terms.length) return escHtml(text)
   let result = escHtml(text)
-  for (const term of terms) {
+  for (const term of terms.sort((a, b) => b.length - a.length)) {
     const re = new RegExp(`(${term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi')
     result = result.replace(re, '<mark class="search-highlight">$1</mark>')
   }
@@ -200,7 +209,8 @@ function renderKnowledgeItems(items, query) {
     div.dataset.id = item.id
     const score = (item.importance_score * 100).toFixed(0)
     const scoreClass = importanceClass(item.importance_score)
-    const preview = (item.summary || item.content).slice(0, 180) + ((item.summary || item.content).length > 180 ? '…' : '')
+    const fallback = (item.summary || item.content).slice(0, 180) + ((item.summary || item.content).length > 180 ? '…' : '')
+    const preview = item.snippet || fallback
     const titleHtml = query ? highlightTerms(item.title, query) : escHtml(item.title)
     const previewHtml = query ? highlightTerms(preview, query) : escHtml(preview)
     div.innerHTML = `

@@ -9,6 +9,7 @@ import {
   listConfiguredSources,
   searchKnowledge,
   searchKnowledgePaginated,
+  toFtsQuery,
   updateSource,
   upsertKnowledge,
 } from '../src/knowledge/repository.js'
@@ -119,6 +120,37 @@ describe('Knowledge Repository', () => {
     upsertKnowledge(sample)
     const results = searchKnowledge('xyznotexist987')
     expect(results.length).toBe(0)
+  })
+
+  it('builds safe FTS5 queries with phrases, prefix, exclusion and OR', () => {
+    expect(toFtsQuery('"zero downtime" deploy* -staging')).toBe('"zero downtime" "deploy"* NOT "staging"')
+    expect(toFtsQuery('deploy OR docker -legacy')).toBe('("deploy" OR "docker") NOT "legacy"')
+    expect(toFtsQuery('-only')).toBe('')
+    expect(toFtsQuery('OR deploy OR')).toBe('"deploy"')
+    expect(toFtsQuery('rollout NOT done')).toBe('"rollout" "NOT" "done"')
+  })
+
+  it('searches with phrases, prefix, exclusion and OR operators', () => {
+    upsertKnowledge({ ...sample, title: 'Prod rollout', content: 'zero downtime deploy with canary' })
+    upsertKnowledge({ ...sample, title: 'Staging rollout', content: 'zero downtime deploy in staging' })
+    upsertKnowledge({ ...sample, title: 'Docker notes', content: 'docker compose for local services' })
+
+    const excluded = searchKnowledge('deploy -staging')
+    expect(excluded.map(r => r.title)).toEqual(['Prod rollout'])
+
+    expect(searchKnowledge('"zero downtime"').map(r => r.title).sort()).toEqual(['Prod rollout', 'Staging rollout'])
+    expect(searchKnowledge('doc*').map(r => r.title)).toEqual(['Docker notes'])
+    expect(searchKnowledge('canary OR compose').map(r => r.title).sort()).toEqual(['Docker notes', 'Prod rollout'])
+  })
+
+  it('returns a contextual snippet around the match instead of the summary start', () => {
+    const filler = Array.from({ length: 60 }, (_, i) => `word${i}`).join(' ')
+    upsertKnowledge({ ...sample, title: 'Long runbook', summary: 'Short summary', content: `${filler} kubernetes rollout checklist ${filler}` })
+    const { items } = searchKnowledgePaginated('kubernetes')
+    expect(items).toHaveLength(1)
+    expect(items[0].snippet).toContain('kubernetes rollout checklist')
+    expect(items[0].snippet).toMatch(/^…/)
+    expect(items[0].snippet.length).toBeLessThan(items[0].content.length)
   })
 
   it('creates and updates configured RSS sources', () => {

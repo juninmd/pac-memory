@@ -52,12 +52,99 @@ export function bulkUpsert(items: KnowledgeInput[]): number {
 
 export type MatchMode = 'all' | 'any'
 
-/** Free text -> FTS5 query: each word becomes a quoted phrase, so punctuation is never parsed as syntax. */
+interface FtsToken {
+  text: string
+  prefix: boolean
+  exclude: boolean
+}
+
+const OR_MARKER = Symbol('or')
+
+/**
+ * Splits raw user input into safe FTS terms. Supports quoted phrases, trailing `*` prefix,
+ * leading `-` exclusion and the uppercase `OR` operator; punctuation inside terms is quoted away.
+ */
+function parseFtsTokens(raw: string): (FtsToken | typeof OR_MARKER)[] {
+  const tokens: (FtsToken | typeof OR_MARKER)[] = []
+  let i = 0
+  while (i < raw.length) {
+    while (i < raw.length && /\s/.test(raw[i])) i++
+    if (i >= raw.length) break
+
+    let exclude = false
+    if (raw[i] === '-') {
+      if (i + 1 < raw.length && !/\s/.test(raw[i + 1])) {
+        exclude = true
+        i++
+      } else {
+        i++
+        continue
+      }
+    }
+
+    let text: string
+    let prefix = false
+    if (raw[i] === '"') {
+      i++
+      const start = i
+      while (i < raw.length && raw[i] !== '"') i++
+      text = raw.slice(start, i)
+      if (i < raw.length) i++
+      if (raw[i] === '*') {
+        prefix = true
+        i++
+      }
+    } else {
+      const start = i
+      while (i < raw.length && !/\s/.test(raw[i])) i++
+      text = raw.slice(start, i)
+      if (text.endsWith('*')) {
+        prefix = true
+        text = text.replace(/\*+$/, '')
+      }
+    }
+
+    if (!exclude && !prefix && text === 'OR') {
+      tokens.push(OR_MARKER)
+      continue
+    }
+    if (!/[\p{L}\p{N}]/u.test(text)) continue
+    tokens.push({ text, prefix, exclude })
+  }
+  return tokens
+}
+
+function quoteFtsTerm(token: FtsToken): string {
+  const quoted = `"${token.text.replace(/"/g, '""')}"`
+  return token.prefix ? `${quoted}*` : quoted
+}
+
+/** Free text -> FTS5 query. Every term is quoted, so punctuation is never parsed as FTS syntax. */
 export function toFtsQuery(raw: string, match: MatchMode = 'all'): string {
-  return raw.split(/\s+/)
-    .filter(t => /[\p{L}\p{N}]/u.test(t))
-    .map(t => `"${t.replace(/"/g, '""')}"`)
-    .join(match === 'any' ? ' OR ' : ' ')
+  const tokens = parseFtsTokens(raw)
+  const parts: (string | typeof OR_MARKER)[] = []
+  const excludes: string[] = []
+
+  for (const token of tokens) {
+    if (token === OR_MARKER) {
+      if (parts.length && parts[parts.length - 1] !== OR_MARKER) parts.push(OR_MARKER)
+    } else if (token.exclude) {
+      excludes.push(quoteFtsTerm(token))
+    } else {
+      parts.push(quoteFtsTerm(token))
+    }
+  }
+  while (parts.length && parts[parts.length - 1] === OR_MARKER) parts.pop()
+  while (parts.length && parts[0] === OR_MARKER) parts.shift()
+  if (!parts.length) return ''
+
+  const positives = parts.filter((p): p is string => p !== OR_MARKER)
+  const expr = match === 'any'
+    ? positives.join(' OR ')
+    : parts.map((p) => (p === OR_MARKER ? 'OR' : p)).join(' ')
+  if (!excludes.length) return expr
+  const grouped = expr.includes(' OR ') ? `(${expr})` : expr
+  return `${grouped} ${excludes.map((term) => `NOT ${term}`).join(' ')}`
 }
 
 export function searchKnowledge(text: string, limit = 20, match: MatchMode = 'all'): Knowledge[] {
@@ -249,17 +336,20 @@ export function countKnowledgeByCategory(): { category: string; count: number }[
   return db.prepare('SELECT category, COUNT(*) as count FROM knowledge GROUP BY category ORDER BY count DESC').all() as { category: string; count: number }[]
 }
 
-export function searchKnowledgePaginated(text: string, limit = 20, offset = 0): { items: Knowledge[]; total: number } {
+export type SearchResult = Knowledge & { snippet?: string }
+
+export function searchKnowledgePaginated(text: string, limit = 20, offset = 0): { items: SearchResult[]; total: number } {
   const query = toFtsQuery(text)
   if (!query) return { items: [], total: 0 }
   const db = getDb()
   const rows = db.prepare(`
-    SELECT k.* FROM knowledge k
+    SELECT k.*, snippet(knowledge_fts, 1, '', '', '…', 24) AS snippet
+    FROM knowledge k
     JOIN knowledge_fts ON knowledge_fts.rowid = k.id
     WHERE knowledge_fts MATCH ?
     ORDER BY bm25(knowledge_fts)
     LIMIT ? OFFSET ?
-  `).all(query, limit, offset) as (Omit<Knowledge, 'metadata'> & { metadata: string })[]
+  `).all(query, limit, offset) as (Omit<Knowledge, 'metadata'> & { metadata: string; snippet: string })[]
 
   const countRow = db.prepare(`
     SELECT COUNT(*) as count FROM knowledge k
