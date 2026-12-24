@@ -15,10 +15,22 @@ export function upsertKnowledge(item: KnowledgeInput): number {
   ).get(item.title, item.source) as { id: number } | undefined
 
   if (existing) {
+    // Collectors send '' / 'uncategorized' when the LLM is down: keep what an earlier cycle produced.
+    // The summary only survives while the content it describes is the same.
     db.prepare(`
-      UPDATE knowledge SET content=?, summary=?, category=?, metadata=?, importance_score=?, updated_at=datetime('now')
-      WHERE id=?
-    `).run(item.content, item.summary ?? '', item.category, JSON.stringify(item.metadata), item.importance_score, existing.id)
+      UPDATE knowledge SET
+        summary=CASE WHEN @summary='' AND content=@content THEN summary ELSE @summary END,
+        category=CASE WHEN @category='uncategorized' THEN category ELSE @category END,
+        content=@content, metadata=@metadata, importance_score=@importance, updated_at=datetime('now')
+      WHERE id=@id
+    `).run({
+      id: existing.id,
+      content: item.content,
+      summary: item.summary ?? '',
+      category: item.category,
+      metadata: JSON.stringify(item.metadata),
+      importance: item.importance_score,
+    })
     return existing.id
   }
 
