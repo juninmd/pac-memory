@@ -146,6 +146,20 @@ describe('POST /search with punctuation', () => {
     expect(res.statusCode).toBe(200)
     expect(res.json().total).toBe(1)
   })
+
+  it('returns a highlighted-context snippet and honors search operators', async () => {
+    upsertKnowledge({ ...entry(2, 'alpha'), title: 'Prod deploy', content: 'deploy node.js with canary' })
+    upsertKnowledge({ ...entry(3, 'alpha'), title: 'Staging deploy', content: 'deploy node.js in staging' })
+    const app = Fastify()
+    await app.register(knowledgeRoutes)
+    const res = await app.inject({ method: 'POST', url: '/search', payload: { query: 'canary deploy* -staging' } })
+    await app.close()
+    expect(res.statusCode).toBe(200)
+    const body = res.json()
+    expect(body.total).toBe(1)
+    expect(body.items[0].title).toBe('Prod deploy')
+    expect(body.items[0].snippet).toContain('node.js')
+  })
 })
 
 describe('mutating knowledge routes require the control token', () => {
