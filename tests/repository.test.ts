@@ -4,6 +4,7 @@ import {
   bulkUpsert,
   countKnowledge,
   createSource,
+  getKnowledgeById,
   listActiveRssSources,
   listConfiguredSources,
   searchKnowledge,
@@ -54,6 +55,19 @@ describe('Knowledge Repository', () => {
     const db = getDb()
     const row = db.prepare('SELECT summary FROM knowledge WHERE title = ? AND source = ?').get(sample.title, sample.source) as any
     expect(row.summary).toBe(updatedSummary)
+  })
+
+  it('keeps the summary and category of an unchanged entry when the LLM produced none', () => {
+    const id = upsertKnowledge({ ...sample, category: 'security' })
+    upsertKnowledge({ ...sample, category: 'uncategorized', summary: '' })
+    expect(getKnowledgeById(id)).toMatchObject({ summary: sample.summary, category: 'security' })
+    expect(searchKnowledge('concise')).toHaveLength(1)
+  })
+
+  it('drops a summary that describes content that has since changed', () => {
+    const id = upsertKnowledge(sample)
+    upsertKnowledge({ ...sample, content: 'Rewritten content', summary: undefined })
+    expect(getKnowledgeById(id)).toMatchObject({ content: 'Rewritten content', summary: '' })
   })
 
   it('upserts and retrieves a knowledge entry', () => {
