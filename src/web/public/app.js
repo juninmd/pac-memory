@@ -1,3 +1,4 @@
+/* global createPolling */
 // ─── PAC-MEMORY :: Terminal Dashboard ─────────────────────────────────────
 
 const API = ''
@@ -1086,14 +1087,15 @@ async function init() {
 
   updateClock()
   updateUptime()
-  setInterval(updateClock, 1000)
-  setInterval(updateUptime, 1000)
-  setInterval(refreshAgents, 15000)
-  setInterval(refreshEvolution, 30000)
-  setInterval(refreshDigest, 30000)
-  setInterval(refreshStats, 60000)
-  setInterval(loadCategoryOptions, 120000)
-  setInterval(refreshLlmHealth, 60000)
+  const polling = createPolling()
+  polling.every(1000, updateClock)
+  polling.every(1000, updateUptime)
+  polling.every(15000, refreshAgents)
+  polling.every(30000, refreshEvolution)
+  polling.every(30000, refreshDigest)
+  polling.every(60000, refreshStats)
+  polling.every(120000, loadCategoryOptions)
+  polling.every(60000, refreshLlmHealth)
 }
 
 init()
