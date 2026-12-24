@@ -1,6 +1,5 @@
 import type { FastifyInstance } from 'fastify'
 import {
-  searchKnowledge,
   searchKnowledgePaginated,
   listKnowledge,
   countKnowledge,
@@ -11,6 +10,7 @@ import {
   updateKnowledge,
   ftsMatchingIds,
 } from '../../knowledge/repository.js'
+import { searchForQuestion } from '../../knowledge/question.js'
 import { semanticSearch } from '../../knowledge/embedder.js'
 import { generateTextWithRetry } from '../../llm/client.js'
 import { childLogger } from '../../shared/logger.js'
@@ -204,7 +204,7 @@ export async function knowledgeRoutes(app: FastifyInstance) {
     const safeQuestion = question.trim()
     if (!safeQuestion) return reply.send({ answer: 'Nenhuma pergunta válida enviada.', sources: [] })
 
-    const results = searchKnowledge(safeQuestion, boundedInt(limit, 5, 1, 10))
+    const results = searchForQuestion(safeQuestion, boundedInt(limit, 5, 1, 10))
     if (!results.length) {
       return reply.send({ answer: 'Nenhum conhecimento relevante encontrado para essa pergunta.', sources: [], llmUsed: false })
     }

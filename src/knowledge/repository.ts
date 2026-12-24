@@ -38,16 +38,18 @@ export function bulkUpsert(items: KnowledgeInput[]): number {
   return items.length
 }
 
-/** Free text -> FTS5 query: each word becomes a quoted phrase (implicit AND), so punctuation is never parsed as syntax. */
-export function toFtsQuery(raw: string): string {
+export type MatchMode = 'all' | 'any'
+
+/** Free text -> FTS5 query: each word becomes a quoted phrase, so punctuation is never parsed as syntax. */
+export function toFtsQuery(raw: string, match: MatchMode = 'all'): string {
   return raw.split(/\s+/)
     .filter(t => /[\p{L}\p{N}]/u.test(t))
     .map(t => `"${t.replace(/"/g, '""')}"`)
-    .join(' ')
+    .join(match === 'any' ? ' OR ' : ' ')
 }
 
-export function searchKnowledge(text: string, limit = 20): Knowledge[] {
-  const query = toFtsQuery(text)
+export function searchKnowledge(text: string, limit = 20, match: MatchMode = 'all'): Knowledge[] {
+  const query = toFtsQuery(text, match)
   if (!query) return []
   const db = getDb()
   const rows = db.prepare(`
