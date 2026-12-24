@@ -644,6 +644,55 @@ html, body {
   display: grid;
   gap: 6px;
 }
+.history-list {
+  display: grid;
+  gap: 6px;
+}
+.history-item {
+  border: 1px solid #181818;
+  border-radius: var(--radius);
+  padding: 8px;
+  background: rgba(0, 229, 255, 0.03);
+}
+.history-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 5px;
+}
+.history-version {
+  color: var(--cyan);
+  font-size: 10px;
+  font-weight: 700;
+}
+.history-time {
+  color: var(--text-dim);
+  font-size: 9px;
+  flex: 1;
+}
+.history-restore {
+  font-size: 9px;
+  padding: 2px 7px;
+}
+.history-title {
+  color: var(--text);
+  font-size: 10px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.history-meta {
+  color: var(--violet);
+  font-size: 9px;
+  margin-top: 2px;
+}
+.history-preview {
+  color: var(--text-dim);
+  font-size: 9px;
+  line-height: 1.45;
+  margin-top: 4px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 .modal-meta-item {
   font-size: 10px;
 }

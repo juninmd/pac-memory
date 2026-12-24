@@ -96,4 +96,19 @@ CREATE INDEX IF NOT EXISTS idx_knowledge_created_at  ON knowledge(created_at DES
 CREATE INDEX IF NOT EXISTS idx_knowledge_source_cat  ON knowledge(source, category);
 CREATE INDEX IF NOT EXISTS idx_evolution_log_created ON evolution_log(created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_embeddings_model      ON knowledge_embeddings(model);
+
+CREATE TABLE IF NOT EXISTS knowledge_revisions (
+  id               INTEGER PRIMARY KEY AUTOINCREMENT,
+  knowledge_id     INTEGER NOT NULL REFERENCES knowledge(id) ON DELETE CASCADE,
+  title            TEXT    NOT NULL,
+  content          TEXT    NOT NULL,
+  summary          TEXT    NOT NULL DEFAULT '',
+  category         TEXT    NOT NULL,
+  metadata         TEXT    NOT NULL DEFAULT '{}',
+  importance_score REAL    NOT NULL DEFAULT 0.5,
+  created_at       TEXT    NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_knowledge_revisions_kid
+  ON knowledge_revisions(knowledge_id, id DESC);
 `

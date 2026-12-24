@@ -14,6 +14,18 @@ export interface Knowledge {
 
 export type KnowledgeInput = Omit<Knowledge, 'id' | 'created_at' | 'updated_at' | 'summary' | 'pinned'> & { summary?: string; pinned?: boolean }
 
+export interface KnowledgeRevision {
+  id: number
+  knowledge_id: number
+  title: string
+  content: string
+  summary: string
+  category: string
+  metadata: Record<string, unknown>
+  importance_score: number
+  created_at: string
+}
+
 export interface Source {
   id: number
   name: string

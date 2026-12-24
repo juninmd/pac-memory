@@ -136,6 +136,7 @@ O que saber antes de usar:
 - **Base de conhecimento local**: SQLite com busca FTS5 e destaques de relevância.
 - **Captura manual**: crie notas pelo botão `＋ NOVA` do cockpit ou por `POST /api/knowledge` (protegido pelo `CONTROL_API_TOKEN`); o conteúdo passa pelo filtro de segredos.
 - **Entradas fixadas**: o botão `☆` na lista ou no detalhe fixa uma nota no topo (`POST`/`DELETE /api/knowledge/:id/pin`, protegidos pelo `CONTROL_API_TOKEN`). O filtro `☆ FIXADOS` usa `GET /api/knowledge?pinned=true` e a busca prioriza fixadas sem esconder as demais. O estado fica na coluna `pinned` e sobrevive a novas coletas da mesma entrada.
+- **Histórico de versões**: cada edição guarda um snapshot da versão anterior na tabela `knowledge_revisions` (últimas 50 por entrada). O detalhe no cockpit lista o histórico via `GET /api/knowledge/:id/revisions` e o botão `↺ RESTAURAR` volta para uma versão anterior por `POST /api/knowledge/:id/revisions/:revisionId/restore` (protegido pelo `CONTROL_API_TOKEN`). A restauração também guarda a versão substituída, então dá para desfazer.
 - **Coletores**: sistema, rede, ambiente, GitHub e monitoramento web.
 - **Live WebSocket**: feed de eventos ao vivo no cockpit.
 - **Ollama e LiteLLM**: sumarização, categorização, Q&A e auto-evolução.
@@ -260,7 +261,7 @@ pac-memory/
 ## 🔒 Segurança
 
 - **SSRF**: o aprendizado valida cada URL com `src/security/url-policy.ts` antes de buscar, revalida cada redirecionamento e bloqueia faixas privadas, loopback, link-local, CGNAT e IPv4 mapeado em IPv6.
-- **Rotas de controle e mutações**: `CONTROL_API_TOKEN` protege `/api/control/*`, criação/edição/remoção de fontes (`/api/sources`) e de conhecimento (`PATCH`/`DELETE /api/knowledge/:id`, `POST`/`DELETE /api/knowledge/:id/pin`), além dos gatilhos `POST /api/intelligence/embed` e `/api/intelligence/daily-digest/generate`. O cockpit envia o token salvo no campo de token. Sem essa variável, o token é aleatório, não aparece no log, e essas rotas ficam inacessíveis.
+- **Rotas de controle e mutações**: `CONTROL_API_TOKEN` protege `/api/control/*`, criação/edição/remoção de fontes (`/api/sources`) e de conhecimento (`PATCH`/`DELETE /api/knowledge/:id`, `POST`/`DELETE /api/knowledge/:id/pin`, `POST /api/knowledge/:id/revisions/:revisionId/restore`), além dos gatilhos `POST /api/intelligence/embed` e `/api/intelligence/daily-digest/generate`. O cockpit envia o token salvo no campo de token. Sem essa variável, o token é aleatório, não aparece no log, e essas rotas ficam inacessíveis.
 - **Coletores gerados**: nomes sugeridos pelo LLM são normalizados para um arquivo dentro de `generated/` e a validação TypeScript roda sem shell.
 - **Segredos**: `.env`, `data/` e bancos `*.db` estão no `.gitignore`.
 
