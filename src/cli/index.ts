@@ -12,6 +12,7 @@ import { runLearningCycle } from '../learning/cycle.js'
 import { collectAiPapers } from '../learning/arxiv-papers.js'
 import { publishIaKnowPapers } from '../publishers/ia-know.js'
 import { childLogger } from '../shared/logger.js'
+import { cfg } from '../shared/config.js'
 import { writeFileSync } from 'fs'
 
 const log = childLogger('cli')
@@ -82,6 +83,21 @@ yargs(hideBin(process.argv))
     startSpinner('Coletando dados de todos os agentes…')
     await runFullCollection()
     stopSpinner('Coleção completa', 'ok')
+    closeDb()
+  })
+
+  .command('index', 'Index repositories (INDEX_REPOS) and lasting facts about this machine', {}, async () => {
+    getDb()
+    const { collectRepoIndex, REPO_INDEX_SOURCE } = await import('../agents/repo-index.agent.js')
+    const { collectMachineFacts, MACHINE_SOURCE } = await import('../agents/machine.agent.js')
+    const { replaceSourceSnapshot } = await import('../knowledge/snapshot.js')
+    if (!cfg.indexRepos.length) console.log('INDEX_REPOS is empty: only facts about this machine will be stored')
+    const machineItems = await collectMachineFacts()
+    replaceSourceSnapshot(MACHINE_SOURCE, machineItems)
+    // Also when empty: a repository that left the list or turned private must stop being searchable.
+    const repoItems = await collectRepoIndex()
+    replaceSourceSnapshot(REPO_INDEX_SOURCE, repoItems)
+    console.log(`Indexed ${repoItems.length} repository entries and ${machineItems.length} machine facts into ${cfg.dbPath}`)
     closeDb()
   })
 

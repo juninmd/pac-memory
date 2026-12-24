@@ -1,8 +1,14 @@
 import { config } from 'dotenv'
 import { existsSync } from 'fs'
 import { randomBytes } from 'crypto'
+import { resolve } from 'path'
 
-if (existsSync('.env')) config()
+// An MCP client starts the server from the folder of whatever project it has open. Settings and data belong to this
+// checkout, never to that folder (whose .env is someone else's). Same depth from src/shared and dist/shared.
+const PROJECT_ROOT = resolve(import.meta.dirname, '../..')
+const envFile = resolve(PROJECT_ROOT, '.env')
+
+if (existsSync(envFile)) config({ path: envFile, quiet: true })
 
 function optional(key: string, fallback: string): string {
   return process.env[key] ?? fallback
@@ -67,7 +73,16 @@ function resolveControlToken(): string {
   return ephemeral
 }
 
+const list = (key: string) => optional(key, '').split(',').map((s) => s.trim()).filter(Boolean)
+
+function resolveDbPath(): string {
+  const path = optional('DB_PATH', 'data/pac-memory.db')
+  return path === ':memory:' ? path : resolve(PROJECT_ROOT, path)
+}
+
 export const cfg = {
+  indexRepos: list('INDEX_REPOS'),
+  machineProjectDirs: list('MACHINE_PROJECT_DIRS'),
   githubToken: optional('GITHUB_TOKEN', ''),
   githubUsername: optional('GITHUB_USERNAME', ''),
   controlApiToken: resolveControlToken(),
@@ -98,7 +113,7 @@ export const cfg = {
   learningFetchTimeoutMs: Number(optional('LEARNING_FETCH_TIMEOUT_MS', '15000')),
   learningMaxBytes: Number(optional('LEARNING_MAX_BYTES', '1048576')),
   learningMaxItemsPerSource: Number(optional('LEARNING_MAX_ITEMS_PER_SOURCE', '20')),
-  dbPath: optional('DB_PATH', 'data/pac-memory.db'),
+  dbPath: resolveDbPath(),
   generatedDir: optional('GENERATED_DIR', 'generated'),
   promptsDir: optional('PROMPTS_DIR', 'prompts'),
   fastNewsApiUrl: optional('FAST_NEWS_API_URL', ''),
