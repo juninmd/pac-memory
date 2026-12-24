@@ -8,6 +8,8 @@ let searchMode = false
 let currentSearchQuery = ''
 let searchDebounceTimer = null
 let activeControlTasks = new Set()
+let pinnedFilter = false
+let pinnedCount = 0
 let startTime = Date.now()
 const LIMIT = 30
 
@@ -157,13 +159,23 @@ async function loadKnowledge(reset = false) {
     document.getElementById('knowledge-list').innerHTML = ''
   }
   const cat = document.getElementById('cat-filter').value
-  const url = `/api/knowledge?limit=${LIMIT}&offset=${knowledgeOffset}${cat ? '&category=' + encodeURIComponent(cat) : ''}`
+  const pinnedParam = pinnedFilter ? '&pinned=true' : ''
+  const url = `/api/knowledge?limit=${LIMIT}&offset=${knowledgeOffset}${cat ? '&category=' + encodeURIComponent(cat) : ''}${pinnedParam}`
   const data = await fetchJson(url)
   if (!data) return
   renderKnowledgeItems(data.items, null)
   knowledgeOffset += data.items.length
   updateLoadMoreButton(data.total)
   refreshStats()
+}
+
+function updatePinFilterButton() {
+  const btn = document.getElementById('btn-pin-filter')
+  if (!btn) return
+  btn.classList.toggle('is-active', pinnedFilter)
+  btn.setAttribute('aria-pressed', String(pinnedFilter))
+  const count = pinnedCount ? ` (${pinnedCount})` : ''
+  btn.textContent = `${pinnedFilter ? '★' : '☆'} FIXADOS${count}`
 }
 
 function updateLoadMoreButton(total) {
@@ -205,7 +217,7 @@ function renderKnowledgeItems(items, query) {
   const list = document.getElementById('knowledge-list')
   for (const item of items) {
     const div = document.createElement('div')
-    div.className = 'knowledge-item'
+    div.className = `knowledge-item${item.pinned ? ' pinned' : ''}`
     div.dataset.id = item.id
     const score = (item.importance_score * 100).toFixed(0)
     const scoreClass = importanceClass(item.importance_score)
@@ -214,23 +226,57 @@ function renderKnowledgeItems(items, query) {
     const titleHtml = query ? highlightTerms(item.title, query) : escHtml(item.title)
     const previewHtml = query ? highlightTerms(preview, query) : escHtml(preview)
     div.innerHTML = `
-      <div class="ki-header">
-        <span class="ki-cat">${escHtml(item.category)}</span>
-        <span class="ki-title">${titleHtml}</span>
-        <span class="ki-score ${scoreClass}">${score}%</span>
-      </div>
-      <div class="ki-content">${previewHtml}</div>
-      <div class="ki-source">↳ ${escHtml(item.source)} · ${item.updated_at?.slice(0, 16) ?? ''}</div>
+      <button type="button" class="ki-open" aria-label="Abrir ${escHtml(item.title)}">
+        <span class="ki-header">
+          <span class="ki-cat">${escHtml(item.category)}</span>
+          <span class="ki-title">${titleHtml}</span>
+          <span class="ki-score ${scoreClass}">${score}%</span>
+        </span>
+        <span class="ki-content">${previewHtml}</span>
+        <span class="ki-source">↳ ${escHtml(item.source)} · ${item.updated_at?.slice(0, 16) ?? ''}</span>
+      </button>
+      <button type="button" class="ki-pin${item.pinned ? ' ki-pin-active' : ''}" aria-pressed="${Boolean(item.pinned)}" aria-label="${item.pinned ? 'Desafixar' : 'Fixar'} ${escHtml(item.title)}" title="${item.pinned ? 'Desafixar' : 'Fixar no topo'}">${item.pinned ? '★' : '☆'}</button>
     `
-    div.tabIndex = 0
-    div.setAttribute('role', 'button')
-    div.addEventListener('click', () => showKnowledgeDetail(item))
-    div.addEventListener('keydown', (ev) => {
-      if (ev.key !== 'Enter' && ev.key !== ' ') return
-      ev.preventDefault()
-      showKnowledgeDetail(item)
-    })
+    div.querySelector('.ki-open').addEventListener('click', () => showKnowledgeDetail(item))
+    const pinBtn = div.querySelector('.ki-pin')
+    pinBtn.addEventListener('click', () => togglePin(item, pinBtn))
     list.appendChild(div)
+  }
+}
+
+async function togglePin(item, button) {
+  if (!item || button.disabled) return
+  button.disabled = true
+  const method = item.pinned ? 'DELETE' : 'POST'
+  const data = await fetchJson(`/api/knowledge/${item.id}/pin`, { method, headers: controlHeaders() })
+  button.disabled = false
+  if (!data?.item) {
+    showToast(data?.error || 'Falha ao alterar fixação (verifique o control token).', 'error')
+    return
+  }
+  item.pinned = data.item.pinned
+  updatePinControl(button, item, item.pinned)
+  showToast(item.pinned ? 'Entrada fixada no topo.' : 'Entrada desafixada.', 'success')
+  if (button.id === 'modal-pin') {
+    const modalTitle = document.getElementById('modal-title')
+    if (modalTitle) modalTitle.textContent = `// ${item.title.toUpperCase()}`
+  }
+  if (searchMode && currentSearchQuery && !pinnedFilter) await doSearch(true)
+  else await loadKnowledge(true)
+  refreshStats()
+}
+
+function updatePinControl(button, item, pinned) {
+  if (!button) return
+  button.setAttribute('aria-pressed', String(Boolean(pinned)))
+  button.classList.toggle('ki-pin-active', Boolean(pinned) && button.classList.contains('ki-pin'))
+  if (button.id === 'modal-pin') {
+    button.classList.toggle('is-active', Boolean(pinned))
+    button.textContent = pinned ? '★ FIXADO' : '☆ FIXAR'
+  } else {
+    button.textContent = pinned ? '★' : '☆'
+    button.title = pinned ? 'Desafixar' : 'Fixar no topo'
+    button.setAttribute('aria-label', `${pinned ? 'Desafixar' : 'Fixar'} ${item.title}`)
   }
 }
 
@@ -244,6 +290,13 @@ async function showKnowledgeDetail(item) {
   document.getElementById('modal-updated').textContent = item.updated_at
   document.getElementById('modal-importance').textContent = `${(item.importance_score * 100).toFixed(0)}%`
   document.getElementById('modal-importance').className = `modal-importance ${importanceClass(item.importance_score)}`
+
+  const pinBtn = document.getElementById('modal-pin')
+  if (pinBtn) {
+    pinBtn.disabled = false
+    updatePinControl(pinBtn, item, item.pinned)
+    pinBtn.onclick = () => togglePin(item, pinBtn)
+  }
 
   const deleteBtn = document.getElementById('modal-delete')
   if (deleteBtn) {
@@ -458,6 +511,13 @@ document.getElementById('btn-load-more').addEventListener('click', () => {
 
 document.getElementById('cat-filter').addEventListener('change', () => loadKnowledge(true))
 
+document.getElementById('btn-pin-filter').addEventListener('click', () => {
+  pinnedFilter = !pinnedFilter
+  document.getElementById('search-input').value = ''
+  updatePinFilterButton()
+  loadKnowledge(true)
+})
+
 // ─── Dynamic categories ────────────────────────────────────────────────────
 
 async function loadCategoryOptions() {
@@ -494,6 +554,10 @@ async function doSearch(reset = true) {
     knowledgeOffset = 0
     currentSearchQuery = query
     searchMode = true
+    if (pinnedFilter) {
+      pinnedFilter = false
+      updatePinFilterButton()
+    }
     document.getElementById('knowledge-list').innerHTML = ''
   }
 
@@ -881,7 +945,10 @@ function formatBytes(bytes) {
 
 async function refreshStats() {
   const data = await fetchJson('/api/knowledge/stats')
-  if (data) document.getElementById('stat-total').textContent = data.total
+  if (!data) return
+  document.getElementById('stat-total').textContent = data.total
+  pinnedCount = typeof data.pinned === 'number' ? data.pinned : 0
+  updatePinFilterButton()
 }
 
 function updateClock() {

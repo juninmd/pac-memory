@@ -7,11 +7,12 @@ export interface Knowledge {
   source: string
   metadata: Record<string, unknown>
   importance_score: number
+  pinned: boolean
   created_at: string
   updated_at: string
 }
 
-export type KnowledgeInput = Omit<Knowledge, 'id' | 'created_at' | 'updated_at' | 'summary'> & { summary?: string }
+export type KnowledgeInput = Omit<Knowledge, 'id' | 'created_at' | 'updated_at' | 'summary' | 'pinned'> & { summary?: string; pinned?: boolean }
 
 export interface Source {
   id: number

@@ -8,11 +8,17 @@ function safeJsonParse(raw: string, fallback: Record<string, unknown> = {}): Rec
   try { return JSON.parse(raw) as Record<string, unknown> } catch { return fallback }
 }
 
+type KnowledgeRow = Omit<Knowledge, 'metadata' | 'pinned'> & { metadata: string; pinned: number }
+
+function rowToKnowledge(row: KnowledgeRow): Knowledge {
+  return { ...row, pinned: row.pinned === 1, metadata: safeJsonParse(row.metadata) }
+}
+
 export function createKnowledge(item: KnowledgeInput): number {
   const result = getDb().prepare(`
-    INSERT INTO knowledge (title, content, summary, category, source, metadata, importance_score)
-    VALUES (?, ?, ?, ?, ?, ?, ?)
-  `).run(item.title, item.content, item.summary ?? '', item.category, item.source, JSON.stringify(item.metadata), item.importance_score)
+    INSERT INTO knowledge (title, content, summary, category, source, metadata, importance_score, pinned)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(item.title, item.content, item.summary ?? '', item.category, item.source, JSON.stringify(item.metadata), item.importance_score, item.pinned ? 1 : 0)
 
   return result.lastInsertRowid as number
 }
@@ -159,28 +165,39 @@ export function searchKnowledge(text: string, limit = 20, match: MatchMode = 'al
     SELECT k.* FROM knowledge k
     JOIN knowledge_fts ON knowledge_fts.rowid = k.id
     WHERE knowledge_fts MATCH ?
-    ORDER BY bm25(knowledge_fts)
+    ORDER BY k.pinned DESC, bm25(knowledge_fts)
     LIMIT ?
-  `).all(query, limit) as (Omit<Knowledge, 'metadata'> & { metadata: string })[]
+  `).all(query, limit) as KnowledgeRow[]
 
-  return rows.map(r => ({ ...r, metadata: safeJsonParse(r.metadata) }))
+  return rows.map(rowToKnowledge)
 }
 
 export function getKnowledgeById(id: number): Knowledge | undefined {
   const db = getDb()
-  const row = db.prepare('SELECT * FROM knowledge WHERE id=?').get(id) as (Omit<Knowledge, 'metadata'> & { metadata: string }) | undefined
-  if (!row) return undefined
-  return { ...row, metadata: safeJsonParse(row.metadata) }
+  const row = db.prepare('SELECT * FROM knowledge WHERE id=?').get(id) as KnowledgeRow | undefined
+  return row ? rowToKnowledge(row) : undefined
 }
 
-export function listKnowledge(category?: string, limit = 50, offset = 0): Knowledge[] {
+export function listKnowledge(category?: string, limit = 50, offset = 0, pinnedOnly = false): Knowledge[] {
   const db = getDb()
-  const rows = category
-    ? db.prepare('SELECT * FROM knowledge WHERE category=? ORDER BY updated_at DESC LIMIT ? OFFSET ?').all(category, limit, offset)
-    : db.prepare('SELECT * FROM knowledge ORDER BY updated_at DESC LIMIT ? OFFSET ?').all(limit, offset)
+  const where: string[] = []
+  const params: (string | number)[] = []
+  if (category) { where.push('category=?'); params.push(category) }
+  if (pinnedOnly) where.push('pinned=1')
+  const clause = where.length ? `WHERE ${where.join(' AND ')}` : ''
+  const rows = db.prepare(`
+    SELECT * FROM knowledge ${clause}
+    ORDER BY pinned DESC, updated_at DESC
+    LIMIT ? OFFSET ?
+  `).all(...params, limit, offset) as KnowledgeRow[]
 
-  return (rows as (Omit<Knowledge, 'metadata'> & { metadata: string })[])
-    .map(r => ({ ...r, metadata: safeJsonParse(r.metadata) }))
+  return rows.map(rowToKnowledge)
+}
+
+export function setKnowledgePinned(id: number, pinned: boolean): Knowledge | undefined {
+  const db = getDb()
+  const result = db.prepare('UPDATE knowledge SET pinned=? WHERE id=?').run(pinned ? 1 : 0, id)
+  return result.changes > 0 ? getKnowledgeById(id) : undefined
 }
 
 export function listKnowledgeBySource(source: string, limit = 200): Knowledge[] {
@@ -188,20 +205,22 @@ export function listKnowledgeBySource(source: string, limit = 200): Knowledge[] 
   const rows = db.prepare(`
     SELECT * FROM knowledge
     WHERE source=?
-    ORDER BY
-      COALESCE(json_extract(metadata, '$.published'), json_extract(metadata, '$.updated'), updated_at) DESC,
+    ORDER BY pinned DESC, COALESCE(json_extract(metadata, '$.published'), json_extract(metadata, '$.updated'), updated_at) DESC,
       title ASC
     LIMIT ?
-  `).all(source, limit) as (Omit<Knowledge, 'metadata'> & { metadata: string })[]
+  `).all(source, limit) as KnowledgeRow[]
 
-  return rows.map(r => ({ ...r, metadata: safeJsonParse(r.metadata) }))
+  return rows.map(rowToKnowledge)
 }
 
-export function countKnowledge(category?: string): number {
+export function countKnowledge(category?: string, pinnedOnly = false): number {
   const db = getDb()
-  const row = (category
-    ? db.prepare('SELECT COUNT(*) as count FROM knowledge WHERE category=?').get(category)
-    : db.prepare('SELECT COUNT(*) as count FROM knowledge').get()) as { count: number }
+  const where: string[] = []
+  const params: string[] = []
+  if (category) { where.push('category=?'); params.push(category) }
+  if (pinnedOnly) where.push('pinned=1')
+  const clause = where.length ? `WHERE ${where.join(' AND ')}` : ''
+  const row = db.prepare(`SELECT COUNT(*) as count FROM knowledge ${clause}`).get(...params) as { count: number }
   return row.count
 }
 
@@ -351,9 +370,9 @@ export function searchKnowledgePaginated(text: string, limit = 20, offset = 0): 
     FROM knowledge k
     JOIN knowledge_fts ON knowledge_fts.rowid = k.id
     WHERE knowledge_fts MATCH ?
-    ORDER BY bm25(knowledge_fts)
+    ORDER BY k.pinned DESC, bm25(knowledge_fts)
     LIMIT ? OFFSET ?
-  `).all(query, limit, offset) as (Omit<Knowledge, 'metadata'> & { metadata: string; snippet: string })[]
+  `).all(query, limit, offset) as (KnowledgeRow & { snippet: string })[]
 
   const countRow = db.prepare(`
     SELECT COUNT(*) as count FROM knowledge k
@@ -362,7 +381,7 @@ export function searchKnowledgePaginated(text: string, limit = 20, offset = 0): 
   `).get(query) as { count: number }
 
   return {
-    items: rows.map(r => ({ ...r, metadata: safeJsonParse(r.metadata) })),
+    items: rows.map((row) => ({ ...rowToKnowledge(row), snippet: row.snippet })),
     total: countRow.count,
   }
 }
@@ -378,7 +397,7 @@ export function ftsMatchingIds(text: string, ids: number[]): Set<number> {
   return new Set(rows.map((r) => r.id))
 }
 
-export function updateKnowledge(id: number, patch: Partial<Omit<KnowledgeInput, 'summary'>> & { summary?: string }) {
+export function updateKnowledge(id: number, patch: Partial<Omit<KnowledgeInput, 'summary' | 'pinned'>> & { summary?: string }) {
   const current = getKnowledgeById(id)
   if (!current) throw new Error(`Knowledge entry not found: ${id}`)
 
@@ -406,8 +425,8 @@ export function getStaleKnowledge(daysOld = 30): Knowledge[] {
     SELECT * FROM knowledge
     WHERE updated_at < datetime('now', '-' || ? || ' days')
     ORDER BY updated_at ASC
-  `).all(daysOld) as (Omit<Knowledge, 'metadata'> & { metadata: string })[]
-  return rows.map(r => ({ ...r, metadata: safeJsonParse(r.metadata) }))
+  `).all(daysOld) as KnowledgeRow[]
+  return rows.map(rowToKnowledge)
 }
 
 export function getKnowledgeCountBySource(): { source: string; count: number }[] {
