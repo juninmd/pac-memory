@@ -8,6 +8,15 @@ function safeJsonParse(raw: string, fallback: Record<string, unknown> = {}): Rec
   try { return JSON.parse(raw) as Record<string, unknown> } catch { return fallback }
 }
 
+export function createKnowledge(item: KnowledgeInput): number {
+  const result = getDb().prepare(`
+    INSERT INTO knowledge (title, content, summary, category, source, metadata, importance_score)
+    VALUES (?, ?, ?, ?, ?, ?, ?)
+  `).run(item.title, item.content, item.summary ?? '', item.category, item.source, JSON.stringify(item.metadata), item.importance_score)
+
+  return result.lastInsertRowid as number
+}
+
 export function upsertKnowledge(item: KnowledgeInput): number {
   const db = getDb()
   const existing = db.prepare(
@@ -34,12 +43,7 @@ export function upsertKnowledge(item: KnowledgeInput): number {
     return existing.id
   }
 
-  const result = db.prepare(`
-    INSERT INTO knowledge (title, content, summary, category, source, metadata, importance_score)
-    VALUES (?, ?, ?, ?, ?, ?, ?)
-  `).run(item.title, item.content, item.summary ?? '', item.category, item.source, JSON.stringify(item.metadata), item.importance_score)
-
-  return result.lastInsertRowid as number
+  return createKnowledge(item)
 }
 
 export function bulkUpsert(items: KnowledgeInput[]): number {

@@ -358,6 +358,70 @@ document.getElementById('edit-save').addEventListener('click', async () => {
   }
 })
 
+// ─── Manual capture ───────────────────────────────────────────────────────
+
+function openCaptureModal() {
+  document.getElementById('capture-title').value = ''
+  document.getElementById('capture-category').value = 'notes'
+  document.getElementById('capture-summary').value = ''
+  document.getElementById('capture-content').value = ''
+  document.getElementById('capture-importance').value = '0.7'
+  openDialog(document.getElementById('capture-modal-overlay'), 'capture-title')
+}
+
+function closeCaptureModal() {
+  closeDialog(document.getElementById('capture-modal-overlay'))
+}
+
+document.getElementById('btn-new-knowledge').addEventListener('click', openCaptureModal)
+document.getElementById('capture-cancel').addEventListener('click', closeCaptureModal)
+document.getElementById('capture-modal-overlay').addEventListener('click', (e) => {
+  if (e.target === document.getElementById('capture-modal-overlay')) closeCaptureModal()
+})
+
+document.getElementById('capture-save').addEventListener('click', async () => {
+  const title = document.getElementById('capture-title').value.trim()
+  const content = document.getElementById('capture-content').value.trim()
+  if (!title || !content) {
+    showToast('Título e conteúdo são obrigatórios.', 'warning')
+    document.getElementById(!title ? 'capture-title' : 'capture-content').focus()
+    return
+  }
+  const importance = parseFloat(document.getElementById('capture-importance').value)
+  if (!Number.isFinite(importance) || importance < 0 || importance > 1) {
+    showToast('Importância deve ser um número entre 0 e 1.', 'warning')
+    document.getElementById('capture-importance').focus()
+    return
+  }
+  const payload = {
+    title,
+    category: document.getElementById('capture-category').value.trim() || 'notes',
+    summary: document.getElementById('capture-summary').value.trim(),
+    content,
+    importance_score: importance,
+  }
+
+  const btn = document.getElementById('capture-save')
+  btn.disabled = true
+  btn.textContent = 'SALVANDO…'
+  const data = await fetchJson('/api/knowledge', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...controlHeaders() },
+    body: JSON.stringify(payload),
+  })
+  btn.disabled = false
+  btn.textContent = 'SALVAR'
+
+  if (data?.item) {
+    closeCaptureModal()
+    showToast('Nota salva na base de conhecimento.', 'success')
+    appendLog('capture', `nova entrada #${data.item.id}: ${data.item.title}`, 'success')
+    await Promise.all([loadKnowledge(true), loadCategoryOptions(), refreshDigest(), refreshStats()])
+  } else {
+    showToast(data?.error || 'Falha ao salvar nota (verifique o control token).', 'error')
+  }
+})
+
 document.getElementById('modal-close').addEventListener('click', closeModal)
 document.getElementById('modal-overlay').addEventListener('click', (e) => {
   if (e.target === document.getElementById('modal-overlay')) closeModal()
@@ -837,7 +901,8 @@ function updateUptime() {
 document.addEventListener('keydown', (ev) => {
   if (ev.key === 'Escape') {
     // close only the top-most dialog: Esc while editing must not also drop the detail view
-    if (!document.getElementById('edit-modal-overlay').classList.contains('hidden')) closeEditModal()
+    if (!document.getElementById('capture-modal-overlay').classList.contains('hidden')) closeCaptureModal()
+    else if (!document.getElementById('edit-modal-overlay').classList.contains('hidden')) closeEditModal()
     else if (!document.getElementById('shortcuts-modal').classList.contains('hidden')) closeShortcutsModal()
     else closeModal()
   }

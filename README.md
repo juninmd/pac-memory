@@ -134,6 +134,7 @@ O que saber antes de usar:
 ## 🛠️ Funcionalidades
 
 - **Base de conhecimento local**: SQLite com busca FTS5 e destaques de relevância.
+- **Captura manual**: crie notas pelo botão `＋ NOVA` do cockpit ou por `POST /api/knowledge` (protegido pelo `CONTROL_API_TOKEN`); o conteúdo passa pelo filtro de segredos.
 - **Coletores**: sistema, rede, ambiente, GitHub e monitoramento web.
 - **Live WebSocket**: feed de eventos ao vivo no cockpit.
 - **Ollama e LiteLLM**: sumarização, categorização, Q&A e auto-evolução.
