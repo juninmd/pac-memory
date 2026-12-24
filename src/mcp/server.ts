@@ -10,6 +10,7 @@ import {
   countKnowledge,
 } from '../knowledge/repository.js'
 import { findRelatedKnowledge } from '../knowledge/insights.js'
+import { searchForQuestion } from '../knowledge/question.js'
 import { semanticSearch } from '../knowledge/embedder.js'
 import { generateTextWithRetry } from '../llm/client.js'
 import { childLogger } from '../shared/logger.js'
@@ -158,7 +159,7 @@ export function createMcpServer(): McpServer {
     try {
       const sources = use_semantic
         ? await semanticSearch(question, limit)
-        : searchKnowledge(question, limit)
+        : searchForQuestion(question, limit)
 
       if (!sources.length) {
         return {
