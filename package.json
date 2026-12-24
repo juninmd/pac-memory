@@ -20,6 +20,7 @@
     "dev:evolve": "tsx src/cli/index.ts evolve",
     "dev:insights": "tsx src/cli/index.ts insights",
     "dev:export": "tsx src/cli/index.ts export",
+    "dev:index": "tsx src/cli/index.ts index",
     "dev:mcp": "tsx src/cli/index.ts mcp",
     "test": "vitest run",
     "test:watch": "vitest"

@@ -63,6 +63,7 @@ pnpm dev:learn        # Ciclo de aprendizado
 pnpm dev:evolve       # Auto-evolução
 pnpm dev:insights     # Gera insights
 pnpm dev:export       # Exporta o digest
+pnpm dev:index        # Indexa os repositórios de INDEX_REPOS e os fatos da máquina
 pnpm dev:mcp          # Servidor MCP
 ```
 
@@ -87,6 +88,49 @@ Options:
 
 Cockpit: `http://localhost:3000` (porta padrão, configurável por `PORT`).
 
+## 🧠 Memória para os seus agentes
+
+Dá ao Claude Code, ao Codex e a outros clientes MCP a mesma memória. Não precisa de LLM nem do cockpit.
+
+1. Prepare o projeto e escreva no `.env` (sem copiar os valores de exemplo do token):
+
+   ```bash
+   pnpm install && pnpm build
+   ```
+
+   ```dotenv
+   GITHUB_TOKEN=            # saída de `gh auth token`; sem token o GitHub limita a 60 requisições por hora
+   INDEX_REPOS=dono/repo-a,dono/repo-b
+   MACHINE_PROJECT_DIRS=~/projetos
+   ```
+
+2. Indexe. Rode de novo quando quiser atualizar; as lições gravadas são mantidas.
+
+   ```bash
+   node dist/cli/index.js index
+   ```
+
+3. Conecte os agentes, de dentro da pasta do pac-memory:
+
+   ```bash
+   claude mcp add --scope user --transport stdio pac-memory -- node "$PWD/dist/cli/index.js" mcp
+   codex mcp add pac-memory -- node "$PWD/dist/cli/index.js" mcp
+   ```
+
+4. Cole no `~/.claude/CLAUDE.md` e no `~/.codex/AGENTS.md`, para que eles lembrem de usar:
+
+   ```text
+   Before investigating a bug, an error message or a setup problem, call search_knowledge (pac-memory) with the symptom.
+   When you find out something that the project does not document and the next agent would have to discover again, save it with record_lesson.
+   ```
+
+O que saber antes de usar:
+
+- O conteúdo de repositórios privados é pulado. O nome, a pasta, o branch e o endereço dos clones em `MACHINE_PROJECT_DIRS` são gravados, inclusive dos privados.
+- As lições passam por um filtro que mascara senhas e tokens pelo formato. Uma senha escrita em prosa ("a senha é banana") passa, então a ferramenta também pede ao agente que não grave segredos.
+- Uma lição errada atrapalha o próximo agente. Para corrigir, o agente grava de novo com `replaces`; para apagar, use o cockpit, com `CONTROL_API_TOKEN` definido.
+- A base é um arquivo local. Agentes em outra máquina não a enxergam.
+
 ## 🛠️ Funcionalidades
 
 - **Base de conhecimento local**: SQLite com busca FTS5 e destaques de relevância.
@@ -99,6 +143,7 @@ Cockpit: `http://localhost:3000` (porta padrão, configurável por `PORT`).
 - **IA Know publishing**: geração de Markdown e JSON com git commit e push automáticos.
 - **Relatórios**: digest de inteligência (valor, frescor, cobertura, riscos).
 - **MCP**: servidor stdio com ferramentas de busca, Q&A, listagem e relacionados.
+- **Memória dos agentes**: PRs, issues e documentos dos seus repositórios, fatos da máquina e lições que um agente grava e outro encontra. Veja [Memória para os seus agentes](#-memória-para-os-seus-agentes).
 - **CLI**: comandos para coleta, busca, aprendizado, evolução, papers e exportação.
 
 ## ⚙️ Como funciona
@@ -126,7 +171,7 @@ flowchart LR
 
 ## 🔧 Configuração
 
-Copie `.env.example` para `.env`. Sem `.env`, o sistema usa os padrões abaixo.
+Copie `.env.example` para `.env` na pasta do projeto; o `.env` da pasta em que o comando roda não é lido. Sem `.env`, o sistema usa os padrões abaixo.
 
 | Variável | Propósito | Obrigatório ou padrão | Exemplo |
 |---|---|---|---|
@@ -141,10 +186,12 @@ Copie `.env.example` para `.env`. Sem `.env`, o sistema usa os padrões abaixo.
 | `LITELLM_BASE_URL` | URL do proxy LiteLLM | padrão `http://127.0.0.1:4000` | `http://127.0.0.1:4000` |
 | `LITELLM_MODEL` | Modelo do LiteLLM | padrão `ollama/<OLLAMA_MODEL>` | `ollama/llama3.2:3b` |
 | `GITHUB_TOKEN` | Token da API do GitHub (coletor GitHub) | opcional | — |
+| `INDEX_REPOS` | Repositórios públicos do comando `index`, como `dono/nome`, separados por vírgula | opcional | `juninmd/mika` |
+| `MACHINE_PROJECT_DIRS` | Pastas onde ficam os clones, separadas por vírgula | opcional | `~/projetos` |
 | `GITHUB_USERNAME` | Usuário do GitHub (coletor GitHub) | opcional | — |
 | `HOST` | Interface de escuta do servidor web | padrão `127.0.0.1` | `127.0.0.1` |
 | `PORT` | Porta do cockpit | padrão `3000` | `3000` |
-| `DB_PATH` | Caminho do banco SQLite | padrão `data/pac-memory.db` | `data/pac-memory.db` |
+| `DB_PATH` | Caminho do banco SQLite. Se for relativo, parte da pasta do projeto | padrão `data/pac-memory.db` | `data/pac-memory.db` |
 | `CONTROL_API_TOKEN` | Token das rotas de controle do cockpit | opcional; sem ele, um token aleatório por processo é gerado (não é logado) e as rotas de controle ficam inacessíveis | — |
 | `LEARNING_RSS_SOURCES` | URLs de RSS extras, separadas por vírgula | opcional | — |
 | `LEARNING_ALLOWED_DOMAINS` | Domínios extras liberados para fetch, separados por vírgula | opcional | — |
