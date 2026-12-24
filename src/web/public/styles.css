@@ -167,6 +167,7 @@ html, body {
   letter-spacing: 3px;
   font-weight: 600;
 }
+.panel-controls { display: flex; align-items: center; gap: 6px; }
 .panel-footer {
   padding: 6px 10px;
   border-top: var(--border);

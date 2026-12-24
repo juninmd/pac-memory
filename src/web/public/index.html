@@ -53,6 +53,7 @@
             <select id="cat-filter" class="terminal-select">
               <option value="">ALL CATEGORIES</option>
             </select>
+            <button type="button" id="btn-new-knowledge" class="btn-term-sm" title="Criar uma nota manual">＋ NOVA</button>
           </div>
         </div>
 
@@ -148,6 +149,41 @@
 
       </section>
     </main>
+  </div>
+
+  <!-- Capture Modal -->
+  <div id="capture-modal-overlay" class="modal-overlay hidden">
+    <div class="modal-container" style="max-width:600px;" role="dialog" aria-modal="true" aria-labelledby="capture-modal-title">
+      <div class="modal-header">
+        <span id="capture-modal-title" class="modal-title">// NOVA ENTRADA MANUAL</span>
+        <div class="modal-header-actions">
+          <button id="capture-save" class="btn-term-sm">SALVAR</button>
+          <button id="capture-cancel" class="btn-icon" aria-label="Cancelar nova entrada">✕</button>
+        </div>
+      </div>
+      <div class="modal-content">
+        <div class="modal-section">
+          <label class="modal-section-label" for="capture-title">TÍTULO</label>
+          <input type="text" id="capture-title" class="edit-input" maxlength="300" autocomplete="off" />
+        </div>
+        <div class="modal-section">
+          <label class="modal-section-label" for="capture-category">CATEGORIA</label>
+          <input type="text" id="capture-category" class="edit-input" maxlength="60" value="notes" autocomplete="off" />
+        </div>
+        <div class="modal-section">
+          <label class="modal-section-label" for="capture-summary">RESUMO (OPCIONAL)</label>
+          <textarea id="capture-summary" class="edit-textarea" maxlength="2000"></textarea>
+        </div>
+        <div class="modal-section">
+          <label class="modal-section-label" for="capture-content">CONTEÚDO</label>
+          <textarea id="capture-content" class="edit-textarea" style="min-height:120px;" maxlength="100000"></textarea>
+        </div>
+        <div class="modal-section">
+          <label class="modal-section-label" for="capture-importance">IMPORTÂNCIA (0–1)</label>
+          <input type="number" id="capture-importance" class="edit-input" min="0" max="1" step="0.05" value="0.7" />
+        </div>
+      </div>
+    </div>
   </div>
 
   <!-- Edit Modal -->

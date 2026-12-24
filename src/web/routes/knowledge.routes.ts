@@ -1,5 +1,7 @@
 import type { FastifyInstance } from 'fastify'
+import { z } from 'zod'
 import {
+  createKnowledge,
   searchKnowledgePaginated,
   listKnowledge,
   countKnowledge,
@@ -10,6 +12,7 @@ import {
   updateKnowledge,
   ftsMatchingIds,
 } from '../../knowledge/repository.js'
+import { redactSecrets } from '../../security/redact.js'
 import { searchForQuestion } from '../../knowledge/question.js'
 import { semanticSearch } from '../../knowledge/embedder.js'
 import { generateTextWithRetry } from '../../llm/client.js'
@@ -21,6 +24,15 @@ import { requireControlToken } from '../auth.js'
 const log = childLogger('knowledge-routes')
 
 const BODY_ERROR = { error: 'corpo deve ser um objeto JSON' }
+const MANUAL_SOURCE = 'manual'
+
+const createKnowledgeSchema = z.object({
+  title: z.string().trim().min(1).max(300),
+  content: z.string().trim().min(1).max(100_000),
+  summary: z.string().trim().max(2000).optional(),
+  category: z.string().trim().min(1).max(60).default('notes'),
+  importance_score: z.number().min(0).max(1).default(0.7),
+})
 
 /** First validation error of a PATCH body, or null; the UI renders importance as a 0–100% bar. */
 function patchFieldError(f: Record<string, unknown>): string | null {
@@ -57,6 +69,26 @@ export async function knowledgeRoutes(app: FastifyInstance) {
 
   app.get('/knowledge/categories', async (_req, reply) => {
     return reply.send({ categories: listCategories() })
+  })
+
+  app.post('/knowledge', { preHandler: requireControlToken }, async (req, reply) => {
+    const parsed = createKnowledgeSchema.safeParse(req.body)
+    if (!parsed.success) {
+      const field = parsed.error.issues[0]?.path.join('.') || 'corpo'
+      return reply.status(400).send({ error: `campo inválido: ${field}` })
+    }
+    const data = parsed.data
+    const id = createKnowledge({
+      title: redactSecrets(data.title),
+      content: redactSecrets(data.content),
+      summary: redactSecrets(data.summary ?? ''),
+      category: data.category,
+      source: MANUAL_SOURCE,
+      metadata: {},
+      importance_score: data.importance_score,
+    })
+    log.info({ id, category: data.category }, 'Manual knowledge entry created')
+    return reply.status(201).send({ item: getKnowledgeById(id) })
   })
 
   app.get('/knowledge/:id', async (req, reply) => {

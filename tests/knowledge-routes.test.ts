@@ -162,6 +162,95 @@ describe('POST /search with punctuation', () => {
   })
 })
 
+describe('POST /knowledge manual capture', () => {
+  beforeEach(() => { getDb(':memory:') })
+  afterEach(() => closeDb())
+
+  async function post(body: unknown, headers: Record<string, string> = auth) {
+    const app = Fastify()
+    await app.register(knowledgeRoutes)
+    const res = await app.inject({
+      method: 'POST',
+      url: '/knowledge',
+      headers: body === undefined ? headers : { ...headers, 'content-type': 'application/json' },
+      payload: body === undefined ? undefined : JSON.stringify(body),
+    })
+    await app.close()
+    return { status: res.statusCode, body: res.json() }
+  }
+
+  it('requires the control token and does not write without it', async () => {
+    expect((await post({ title: 'No auth', content: 'x' }, {})).status).toBe(401)
+    expect((await post({ title: 'Wrong auth', content: 'x' }, { 'x-pac-memory-token': 'wrong' })).status).toBe(401)
+    const app = Fastify()
+    await app.register(knowledgeRoutes)
+    const list = await app.inject({ method: 'GET', url: '/knowledge' })
+    await app.close()
+    expect(list.json().total).toBe(0)
+  })
+
+  it('creates a searchable manual entry, trims fields and applies defaults', async () => {
+    const created = await post({ title: '  Minha nota  ', content: '  conteúdo útil  ' })
+    expect(created.status).toBe(201)
+    expect(created.body.item).toMatchObject({
+      title: 'Minha nota',
+      content: 'conteúdo útil',
+      summary: '',
+      category: 'notes',
+      source: 'manual',
+      importance_score: 0.7,
+      metadata: {},
+    })
+
+    const app = Fastify()
+    await app.register(knowledgeRoutes)
+    const search = await app.inject({ method: 'POST', url: '/search', payload: { query: 'nota' } })
+    await app.close()
+    expect(search.json().items.map((item: { id: number }) => item.id)).toContain(created.body.item.id)
+  })
+
+  it('keeps duplicate titles as separate captures', async () => {
+    const first = await post({ title: 'Diário', content: 'primeira nota' })
+    const second = await post({ title: 'Diário', content: 'segunda nota' })
+    expect(first.status).toBe(201)
+    expect(second.status).toBe(201)
+    expect(second.body.item.id).not.toBe(first.body.item.id)
+  })
+
+  it.each([
+    [undefined],
+    [null],
+    [{ content: 'sem título' }],
+    [{ title: '   ', content: 'vazio' }],
+    [{ title: 'sem conteúdo' }],
+    [{ title: 'x', content: '   ' }],
+    [{ title: 'x', content: 'y', importance_score: 1.1 }],
+    [{ title: 'x', content: 'y', importance_score: -0.1 }],
+    [{ title: 'x', content: 'y', importance_score: 'alto' }],
+    [{ title: 'x', content: 'a'.repeat(100_001) }],
+    [{ title: 'x', content: 'y', category: '   ' }],
+  ])('rejects invalid payload %j with 400 and stores nothing', async (payload) => {
+    expect((await post(payload)).status).toBe(400)
+    const app = Fastify()
+    await app.register(knowledgeRoutes)
+    const list = await app.inject({ method: 'GET', url: '/knowledge' })
+    await app.close()
+    expect(list.json().total).toBe(0)
+  })
+
+  it('masks credentials before storing the note', async () => {
+    const res = await post({
+      title: 'Acesso ao banco',
+      content: 'use password=SuperSecret123 para conectar',
+      summary: 'token=abc123def456',
+    })
+    expect(res.status).toBe(201)
+    expect(res.body.item.content).not.toContain('SuperSecret123')
+    expect(res.body.item.content).toContain('***')
+    expect(res.body.item.summary).not.toContain('abc123def456')
+  })
+})
+
 describe('mutating knowledge routes require the control token', () => {
   beforeEach(() => {
     getDb(':memory:')
