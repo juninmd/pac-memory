@@ -11,6 +11,7 @@ import {
   listCategories,
   updateKnowledge,
   ftsMatchingIds,
+  setKnowledgePinned,
 } from '../../knowledge/repository.js'
 import { redactSecrets } from '../../security/redact.js'
 import { searchForQuestion } from '../../knowledge/question.js'
@@ -52,19 +53,21 @@ function patchFieldError(f: Record<string, unknown>): string | null {
 
 export async function knowledgeRoutes(app: FastifyInstance) {
   app.get('/knowledge', async (req, reply) => {
-    const { category, limit, offset, sort = 'updated' } = req.query as Record<string, string>
+    const { category, limit, offset, sort = 'updated', pinned } = req.query as Record<string, string>
     const lim = boundedInt(limit, 50, 1, 200)
     const off = boundedInt(offset, 0, 0, Number.MAX_SAFE_INTEGER)
-    const items = listKnowledge(category || undefined, lim, off)
+    const pinnedOnly = pinned === 'true' || pinned === '1'
+    const items = listKnowledge(category || undefined, lim, off, pinnedOnly)
     // total must follow the filter, otherwise pagination over a category never ends where the list does
-    const total = countKnowledge(category || undefined)
-    return reply.send({ items, total, limit: lim, offset: off, sort })
+    const total = countKnowledge(category || undefined, pinnedOnly)
+    return reply.send({ items, total, limit: lim, offset: off, sort, pinned: pinnedOnly })
   })
 
   app.get('/knowledge/stats', async (_req, reply) => {
     const total = countKnowledge()
     const byCategory = countKnowledgeByCategory()
-    return reply.send({ total, byCategory })
+    const pinned = countKnowledge(undefined, true)
+    return reply.send({ total, pinned, byCategory })
   })
 
   app.get('/knowledge/categories', async (_req, reply) => {
@@ -137,6 +140,30 @@ export async function knowledgeRoutes(app: FastifyInstance) {
     }
   })
 
+  app.post('/knowledge/:id/pin', { preHandler: requireControlToken }, async (req, reply) => {
+    const { id } = req.params as { id: string }
+    const numericId = Number(id)
+    if (!Number.isInteger(numericId) || numericId <= 0) {
+      return reply.status(400).send({ error: 'id deve ser um inteiro positivo' })
+    }
+    const item = setKnowledgePinned(numericId, true)
+    if (!item) return reply.status(404).send({ error: `Conhecimento #${id} não encontrado` })
+    log.info({ id: numericId }, 'Knowledge entry pinned')
+    return reply.send({ item })
+  })
+
+  app.delete('/knowledge/:id/pin', { preHandler: requireControlToken }, async (req, reply) => {
+    const { id } = req.params as { id: string }
+    const numericId = Number(id)
+    if (!Number.isInteger(numericId) || numericId <= 0) {
+      return reply.status(400).send({ error: 'id deve ser um inteiro positivo' })
+    }
+    const item = setKnowledgePinned(numericId, false)
+    if (!item) return reply.status(404).send({ error: `Conhecimento #${id} não encontrado` })
+    log.info({ id: numericId }, 'Knowledge entry unpinned')
+    return reply.send({ item })
+  })
+
   app.delete('/knowledge/:id', { preHandler: requireControlToken }, async (req, reply) => {
     const { id } = req.params as { id: string }
     const numericId = Number(id)
@@ -188,7 +215,7 @@ export async function knowledgeRoutes(app: FastifyInstance) {
           merged.push({ ...item, score: 0.4 })
         }
       }
-      merged.sort((a, b) => b.score - a.score)
+      merged.sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.score - a.score)
 
       // semantic hits that FTS never matches add to the FTS total; the rest are already counted there
       const ftsHits = ftsMatchingIds(safeQuery, semanticItems.map((item) => item.id))

@@ -22,6 +22,7 @@ export function getDb(path: string = cfg.dbPath): Database.Database {
   db.pragma('synchronous = NORMAL')
 
   db.exec(DDL)
+  ensurePinnedColumn(db)
   purgeUnsafeEnvEntries(db)
 
   log.info({ path }, 'SQLite connected')
@@ -52,6 +53,16 @@ function purgeUnsafeEnvEntries(db: Database.Database): void {
   } finally {
     db.pragma('busy_timeout = 5000')
   }
+}
+
+/** Adds the pinned flag to databases created before the feature without touching their rows. */
+function ensurePinnedColumn(db: Database.Database): void {
+  const columns = db.pragma('table_info(knowledge)') as { name: string }[]
+  if (!columns.some((column) => column.name === 'pinned')) {
+    db.exec('ALTER TABLE knowledge ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0')
+    log.info('Added pinned column to knowledge')
+  }
+  db.exec('CREATE INDEX IF NOT EXISTS idx_knowledge_pinned ON knowledge(pinned, updated_at DESC)')
 }
 
 export function closeDb() {

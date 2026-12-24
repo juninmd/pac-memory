@@ -22,6 +22,7 @@ function paper(overrides: Partial<Knowledge> = {}): Knowledge {
       url: 'https://arxiv.org/abs/2601.12345',
       pdfUrl: 'https://arxiv.org/pdf/2601.12345.pdf',
     },
+    pinned: false,
     ...overrides,
   }
 }
