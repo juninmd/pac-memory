@@ -322,6 +322,7 @@ async function showKnowledgeDetail(item) {
 
   openDialog(modal, 'modal-close')
   loadRelatedKnowledge(item.id)
+  loadKnowledgeHistory(item.id)
 }
 
 async function confirmDeleteKnowledge(id, title) {
@@ -860,6 +861,59 @@ async function loadRelatedKnowledge(id) {
     const relatedItem = data.items.find((item) => String(item.id) === button.dataset.id)
     if (relatedItem) button.addEventListener('click', () => showKnowledgeDetail(relatedItem))
   }
+}
+
+async function loadKnowledgeHistory(id) {
+  const container = document.getElementById('modal-history')
+  if (!container) return
+  container.innerHTML = '<span class="text-dim">Carregando histórico...</span>'
+
+  const data = await fetchJson(`/api/knowledge/${id}/revisions?limit=20`)
+  if (!data?.items?.length) {
+    container.textContent = 'Sem versões anteriores — cada edição guarda a versão substituída.'
+    return
+  }
+
+  container.innerHTML = ''
+  for (const revision of data.items) {
+    const item = document.createElement('div')
+    item.className = 'history-item'
+    item.innerHTML = `
+      <div class="history-head">
+        <span class="history-version">v#${revision.id}</span>
+        <span class="history-time">${escHtml(revision.created_at?.slice(0, 19) ?? '')}</span>
+        <button type="button" class="btn-term-sm history-restore" data-revision-id="${revision.id}" aria-label="Restaurar versão ${revision.id}">↺ RESTAURAR</button>
+      </div>
+      <div class="history-title">${escHtml(revision.title)}</div>
+      <div class="history-meta">${escHtml(revision.category)} · ${Math.round(revision.importance_score * 100)}%</div>
+      <div class="history-preview">${escHtml((revision.summary || revision.content).slice(0, 140))}</div>
+    `
+    const restoreBtn = item.querySelector('.history-restore')
+    restoreBtn?.addEventListener('click', () => restoreKnowledgeRevision(id, revision.id, restoreBtn))
+    container.appendChild(item)
+  }
+}
+
+async function restoreKnowledgeRevision(knowledgeId, revisionId, button) {
+  if (button.disabled) return
+  button.disabled = true
+  button.textContent = 'RESTAURANDO…'
+  const data = await fetchJson(`/api/knowledge/${knowledgeId}/revisions/${revisionId}/restore`, {
+    method: 'POST',
+    headers: controlHeaders(),
+  })
+  if (!data?.item) {
+    button.disabled = false
+    button.textContent = '↺ RESTAURAR'
+    showToast(data?.error || 'Falha ao restaurar versão (verifique o control token).', 'error')
+    return
+  }
+  showToast(`Versão #${revisionId} restaurada.`, 'success')
+  if (searchMode && currentSearchQuery) await doSearch(true)
+  else await loadKnowledge(true)
+  refreshDigest()
+  refreshStats()
+  await showKnowledgeDetail(data.item)
 }
 
 // ─── LLM Health ─────────────────────────────────────────────────────────────

@@ -1,17 +1,23 @@
-import type { AgentRun, EvolutionLog, Knowledge, KnowledgeInput, Source, SourceInput } from '../shared/types.js'
+import type { AgentRun, EvolutionLog, Knowledge, KnowledgeInput, KnowledgeRevision, Source, SourceInput } from '../shared/types.js'
 import { getDb } from './database.js'
 import { childLogger } from '../shared/logger.js'
 
 const log = childLogger('repository')
+const MAX_REVISIONS_PER_ENTRY = 50
 
 function safeJsonParse(raw: string, fallback: Record<string, unknown> = {}): Record<string, unknown> {
   try { return JSON.parse(raw) as Record<string, unknown> } catch { return fallback }
 }
 
 type KnowledgeRow = Omit<Knowledge, 'metadata' | 'pinned'> & { metadata: string; pinned: number }
+type RevisionRow = Omit<KnowledgeRevision, 'metadata'> & { metadata: string }
 
 function rowToKnowledge(row: KnowledgeRow): Knowledge {
   return { ...row, pinned: row.pinned === 1, metadata: safeJsonParse(row.metadata) }
+}
+
+function rowToRevision(row: RevisionRow): KnowledgeRevision {
+  return { ...row, metadata: safeJsonParse(row.metadata) }
 }
 
 export function createKnowledge(item: KnowledgeInput): number {
@@ -398,25 +404,82 @@ export function ftsMatchingIds(text: string, ids: number[]): Set<number> {
 }
 
 export function updateKnowledge(id: number, patch: Partial<Omit<KnowledgeInput, 'summary' | 'pinned'>> & { summary?: string }) {
-  const current = getKnowledgeById(id)
-  if (!current) throw new Error(`Knowledge entry not found: ${id}`)
-
   const db = getDb()
-  const next = {
-    title: patch.title ?? current.title,
-    content: patch.content ?? current.content,
-    summary: patch.summary ?? current.summary,
-    category: patch.category ?? current.category,
-    source: patch.source ?? current.source,
-    metadata: patch.metadata ? JSON.stringify(patch.metadata) : JSON.stringify(current.metadata),
-    importance_score: patch.importance_score ?? current.importance_score,
-  }
+  return db.transaction(() => {
+    const current = getKnowledgeById(id)
+    if (!current) throw new Error(`Knowledge entry not found: ${id}`)
 
+    const next = {
+      title: patch.title ?? current.title,
+      content: patch.content ?? current.content,
+      summary: patch.summary ?? current.summary,
+      category: patch.category ?? current.category,
+      source: patch.source ?? current.source,
+      metadata: patch.metadata ? JSON.stringify(patch.metadata) : JSON.stringify(current.metadata),
+      importance_score: patch.importance_score ?? current.importance_score,
+    }
+
+    // The revision holds the state nearest to this edit, so restoring it undoes this change.
+    snapshotKnowledgeRevision(current)
+    db.prepare(`
+      UPDATE knowledge
+      SET title=?, content=?, summary=?, category=?, source=?, metadata=?, importance_score=?, updated_at=datetime('now')
+      WHERE id=?
+    `).run(next.title, next.content, next.summary, next.category, next.source, next.metadata, next.importance_score, id)
+  })()
+}
+
+/** Snapshot the current content of an entry and cap history so repeated edits stay bounded. */
+function snapshotKnowledgeRevision(current: Knowledge): void {
+  const db = getDb()
   db.prepare(`
-    UPDATE knowledge
-    SET title=?, content=?, summary=?, category=?, source=?, metadata=?, importance_score=?, updated_at=datetime('now')
-    WHERE id=?
-  `).run(next.title, next.content, next.summary, next.category, next.source, next.metadata, next.importance_score, id)
+    INSERT INTO knowledge_revisions
+      (knowledge_id, title, content, summary, category, metadata, importance_score)
+    VALUES (?, ?, ?, ?, ?, ?, ?)
+  `).run(
+    current.id, current.title, current.content, current.summary, current.category,
+    JSON.stringify(current.metadata), current.importance_score
+  )
+  db.prepare(`
+    DELETE FROM knowledge_revisions
+    WHERE knowledge_id = ? AND id NOT IN (
+      SELECT id FROM knowledge_revisions WHERE knowledge_id = ? ORDER BY id DESC LIMIT ?
+    )
+  `).run(current.id, current.id, MAX_REVISIONS_PER_ENTRY)
+}
+
+export function listKnowledgeRevisions(knowledgeId: number, limit = 20): KnowledgeRevision[] {
+  const rows = getDb().prepare(`
+    SELECT * FROM knowledge_revisions
+    WHERE knowledge_id=?
+    ORDER BY id DESC
+    LIMIT ?
+  `).all(knowledgeId, limit) as RevisionRow[]
+  return rows.map(rowToRevision)
+}
+
+export function countKnowledgeRevisions(knowledgeId: number): number {
+  const row = getDb().prepare(
+    'SELECT COUNT(*) as count FROM knowledge_revisions WHERE knowledge_id=?'
+  ).get(knowledgeId) as { count: number }
+  return row.count
+}
+
+export function restoreKnowledgeRevision(knowledgeId: number, revisionId: number): Knowledge | undefined {
+  const row = getDb().prepare(
+    'SELECT * FROM knowledge_revisions WHERE id=? AND knowledge_id=?'
+  ).get(revisionId, knowledgeId) as RevisionRow | undefined
+  if (!row) return undefined
+  const revision = rowToRevision(row)
+  updateKnowledge(knowledgeId, {
+    title: revision.title,
+    content: revision.content,
+    summary: revision.summary,
+    category: revision.category,
+    metadata: revision.metadata,
+    importance_score: revision.importance_score,
+  })
+  return getKnowledgeById(knowledgeId)
 }
 
 export function getStaleKnowledge(daysOld = 30): Knowledge[] {

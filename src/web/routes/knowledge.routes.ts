@@ -12,6 +12,9 @@ import {
   updateKnowledge,
   ftsMatchingIds,
   setKnowledgePinned,
+  listKnowledgeRevisions,
+  countKnowledgeRevisions,
+  restoreKnowledgeRevision,
 } from '../../knowledge/repository.js'
 import { redactSecrets } from '../../security/redact.js'
 import { searchForQuestion } from '../../knowledge/question.js'
@@ -103,6 +106,45 @@ export async function knowledgeRoutes(app: FastifyInstance) {
     const item = getKnowledgeById(numericId)
     if (!item) return reply.status(404).send({ error: `Conhecimento #${id} não encontrado` })
     return reply.send({ item })
+  })
+
+  app.get('/knowledge/:id/revisions', async (req, reply) => {
+    const { id } = req.params as { id: string }
+    const numericId = Number(id)
+    if (!Number.isInteger(numericId) || numericId <= 0) {
+      return reply.status(400).send({ error: 'id deve ser um inteiro positivo' })
+    }
+    if (!getKnowledgeById(numericId)) {
+      return reply.status(404).send({ error: `Conhecimento #${id} não encontrado` })
+    }
+    const { limit } = req.query as { limit?: string }
+    const lim = boundedInt(limit, 20, 1, 50)
+    return reply.send({
+      items: listKnowledgeRevisions(numericId, lim),
+      total: countKnowledgeRevisions(numericId),
+      limit: lim,
+    })
+  })
+
+  app.post('/knowledge/:id/revisions/:revisionId/restore', { preHandler: requireControlToken }, async (req, reply) => {
+    const { id, revisionId } = req.params as { id: string; revisionId: string }
+    const numericId = Number(id)
+    const numericRevisionId = Number(revisionId)
+    if (!Number.isInteger(numericId) || numericId <= 0) {
+      return reply.status(400).send({ error: 'id deve ser um inteiro positivo' })
+    }
+    if (!Number.isInteger(numericRevisionId) || numericRevisionId <= 0) {
+      return reply.status(400).send({ error: 'revisionId deve ser um inteiro positivo' })
+    }
+    if (!getKnowledgeById(numericId)) {
+      return reply.status(404).send({ error: `Conhecimento #${id} não encontrado` })
+    }
+    const item = restoreKnowledgeRevision(numericId, numericRevisionId)
+    if (!item) {
+      return reply.status(404).send({ error: `Revisão #${revisionId} não encontrada para o conhecimento #${id}` })
+    }
+    log.info({ id: numericId, revisionId: numericRevisionId }, 'Knowledge entry restored from revision')
+    return reply.send({ item, restored_revision_id: numericRevisionId })
   })
 
   app.patch('/knowledge/:id', { preHandler: requireControlToken }, async (req, reply) => {
