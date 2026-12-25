@@ -11,7 +11,7 @@ Coleta sinais da máquina, da rede, do ambiente, do GitHub e da web, e busca tud
 
 <br/>
 
-<img src=".github/assets/screenshots/home.png" alt="Cockpit do PAC-MEMORY em modo escuro, com a base de conhecimento vazia, o painel Mission Control e o log ao vivo" width="860" />
+<img src=".github/assets/screenshots/home.png" alt="Cockpit do PAC-MEMORY com lições de agentes, documentos e fatos da máquina na base, o painel Mission Control e o log ao vivo" width="860" />
 
 </div>
 
@@ -21,6 +21,7 @@ Coleta sinais da máquina, da rede, do ambiente, do GitHub e da web, e busca tud
 
 Escopo pequeno: uma base de conhecimento pessoal que roda na sua máquina.
 
+- **Para os seus agentes**: Claude Code, Codex e outros clientes MCP consultam a mesma base e gravam lições que o próximo encontra. [Como ligar](#-memória-para-os-seus-agentes).
 - **Local**: SQLite com busca FTS5. O LLM padrão é o Ollama em `127.0.0.1`.
 - **Ao vivo**: o cockpit recebe eventos por WebSocket enquanto coletores e ciclos de aprendizado rodam.
 - **Explicável**: o digest informa valor, frescor, cobertura e riscos da base.
@@ -29,11 +30,23 @@ Escopo pequeno: uma base de conhecimento pessoal que roda na sua máquina.
 
 <table>
 <tr>
-<td width="100%"><img src=".github/assets/screenshots/home.png" alt="Cockpit com a base vazia, o painel Mission Control com ações COLLECT, LEARN, EVOLVE e exportações, e o log ao vivo" /><br/><b>Cockpit</b>: estado da base, ações de coleta e aprendizado, status do LLM e log ao vivo.</td>
+<td width="50%"><img src=".github/assets/screenshots/search.png" alt="Busca por econnreset com dois resultados: a lição de um agente, fixada, e a issue que deu origem a ela" /><br/><b>Busca</b> (<kbd>Ctrl</kbd>+<kbd>K</kbd>): o termo aparece destacado, e as entradas fixadas vêm primeiro.</td>
+<td width="50%"><img src=".github/assets/screenshots/detail.png" alt="Detalhe de uma lição com o conteúdo, os relacionados e a versão anterior com o botão Restaurar" /><br/><b>Detalhe</b>: conteúdo, relacionados e versões anteriores, com botão para restaurar.</td>
 </tr>
 </table>
 
-TODO(screenshot): Q&A e painel de agentes com base populada, com dados fictícios.
+Um agente grava uma lição e outra sessão, nova, a encontra pelo erro:
+
+<img src=".github/assets/screenshots/agents.png" alt="Terminal: uma sessão grava uma lição com record_lesson, com o token mascarado, e outra sessão a encontra com search_knowledge" width="720" />
+
+As telas do cockpit vêm de uma base de demonstração com dados fictícios. Para abrir a mesma, sem tocar na sua:
+
+```bash
+pnpm install
+pnpm exec tsx scripts/demo-cockpit.ts    # http://127.0.0.1:3000, Ctrl+C apaga os dados
+```
+
+O painel mostra `LLM OFFLINE` porque o demo não usa um modelo. Sem ele, coleta, busca, lições e histórico continuam funcionando; Q&A e resumos, não.
 
 ## 🚀 Instalação
 
@@ -145,7 +158,7 @@ O que saber antes de usar:
 - **Paper aggregator**: coleta de artigos de IA e LLM do arXiv.
 - **IA Know publishing**: geração de Markdown e JSON com git commit e push automáticos.
 - **Relatórios**: digest de inteligência (valor, frescor, cobertura, riscos).
-- **MCP**: servidor stdio com ferramentas de busca, Q&A, listagem e relacionados.
+- **MCP**: servidor stdio com `search_knowledge`, `record_lesson`, `semantic_search`, `get_knowledge`, `get_related`, `qa`, `list_knowledge` e `get_categories`.
 - **Memória dos agentes**: PRs, issues e documentos dos seus repositórios, fatos da máquina e lições que um agente grava e outro encontra. Veja [Memória para os seus agentes](#-memória-para-os-seus-agentes).
 - **CLI**: comandos para coleta, busca, aprendizado, evolução, papers e exportação.
 
@@ -204,6 +217,8 @@ Copie `.env.example` para `.env` na pasta do projeto; o `.env` da pasta em que o
 | `PAPER_AGGREGATOR_ENABLED` | Ativa a coleta de artigos do arXiv | padrão `true` | `true` |
 
 Opcionalmente, `LLM_FALLBACK_CHAIN` aceita provedores separados por vírgula no formato `provedor:modelo` (chaves opcionais em `FALLBACK_0_API_KEY`, `FALLBACK_1_API_KEY`, …).
+
+Chaves e modelos por provedor, intervalos e limites de coleta estão em [`.env.example`](.env.example).
 
 Não coloque chaves reais em arquivos versionados. O `.env` é ignorado pelo git.
 

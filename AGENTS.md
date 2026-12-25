@@ -12,6 +12,7 @@ PAC-MEMORY: a local, autonomous knowledge base. It collects signals from the mac
 ## Commands
 - Install: `pnpm install`
 - Dev (collect, learn, cockpit and web): `pnpm dev`. Single tasks: `pnpm dev:collect`, `pnpm dev:learn`, `pnpm dev:evolve`, `pnpm dev:web`, `pnpm dev:status`, `pnpm dev:insights`, `pnpm dev:export`, `pnpm dev:index`, `pnpm dev:mcp`
+- Cockpit with made-up data: `pnpm exec tsx scripts/demo-cockpit.ts`. It uses a temporary database; never take screenshots of the real one
 - Build: `pnpm build` (tsc, then copies the web assets). Run the build: `pnpm start`
 - Test: `pnpm test` (`vitest run`); watch mode: `pnpm test:watch`
 - Lint: `pnpm lint` (ESLint on `src/`). Typecheck: `pnpm typecheck`
@@ -36,6 +37,7 @@ PAC-MEMORY: a local, autonomous knowledge base. It collects signals from the mac
 - Configuration is read from environment variables. `.env.example` is the full list; keep it in sync when you add one
 
 ## Gotchas
+- **Every push to `main` publishes the Docker image** (`deploy.yml`), and a `feat`, `fix` or `perf` commit also creates a tag and a GitHub release (`release.yml`)
 - **MCP over stdio:** stdout belongs to the protocol. Log through `src/shared/logger.ts` (stderr); a `console.log` in anything the server loads breaks every client
 - **Working folder:** MCP clients start the server from any project. Paths and `.env` resolve from this checkout (`src/shared/config.ts`), never from the current folder
 - **Text from agents and repositories** goes through `src/security/redact.ts` before it is stored. Keep its quantifiers bounded: the input can be 60 KB of anything
